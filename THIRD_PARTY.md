@@ -1,0 +1,14 @@
+# 第三方组件与许可
+
+FrameWeave 原创代码使用 GPL-3.0-only。下列第三方内容按各自条款使用。安装器从发布方下载原版 ZIP，并按 [Setup.cs](release/Setup.cs) 中列出的 SHA-256 校验。安装前请阅读对应项目的许可、发布说明和第三方声明。
+
+| 项目 | 版本和下载文件 | 用途 |
+| --- | --- | --- |
+| [OptiScaler NR](https://github.com/wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass/releases/tag/v0.10.3.3) | OptiScaler-NR-v0.10.3.3.zip | 图形后端、超分、帧生成与神经渲染 |
+| [NVIDIA Streamline](https://github.com/NVIDIA-RTX/Streamline/releases/tag/v2.14.16) | streamline-sdk-v2.14.16.zip | DLSS 帧生成和运行状态 |
+| [dlssg_for_sm86](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3-bugfix2) | dlssg-release-0.4.3-bugfix2-x64.zip | 多帧生成适配和可选 INT8 加速 |
+| [AMDLSS5](https://github.com/Wehaveall/AMDLSS5/releases/tag/v2.5.0) | AMDLSS5-2.5.0.zip | 仅安装器选项 3 使用的 Radeon 实验组件 |
+
+Unity Native Plugin API 的 IUnityGraphics.h、IUnityInterface.h 和 UnityGraphicsD3D12.h 保留 Unity Technologies ApS 的版权及 [Unity Companion License](https://unity.com/legal/licenses/unity-companion-license) 声明。仅供依赖 Unity 的项目按该许可使用。
+
+[BepInEx](https://github.com/BepInEx/BepInEx) 和 VaM 的程序集由使用者自行提供。仓库不包含游戏程序、模型权重、授权信息或第三方运行库。各厂商商标归其权利人所有。

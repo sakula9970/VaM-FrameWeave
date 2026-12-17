@@ -1,0 +1,13 @@
+/.build/
+/release/work/
+/dist/
+*.dll
+*.exe
+*.pdb
+*.lib
+*.zip
+*.log
+*.cfg
+*.var
+*.vap
+__pycache__/

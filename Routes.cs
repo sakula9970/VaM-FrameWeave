@@ -1,0 +1,224 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+// OptiScaler reads both routes before BepInEx starts. Select the input API
+// at runtime and always write both routes together for the next launch.
+public sealed class Routes
+{
+    public static readonly string[] Engines = {"DLSS","FSR","XeSS"};
+    public static readonly string[] Models = {"自动","K","L","M"};
+    public static readonly string[] Frames = {"A","B","C"};
+    public static readonly string[] Modes = {"Off","Auto-INT8","Auto-PERF","M-INT8","M-PERF","L-INT8","L-PERF"};
+    public static readonly string[] Labels = {"关闭（原版 FP16）","自动 · 精度（INT8）","自动 · 性能（INT8 2:4）",
+        "预设 M · 精度（INT8）","预设 M · 性能（INT8 2:4）","预设 L · 精度（INT8）","预设 L · 性能（INT8 2:4）"};
+    static readonly string[] Upscalers = {"dlss","fsr31","xess"};
+    public string Upscaler(bool dx12){
+        return Upscalers[Sr]+(!dx12&&(Adapter==1||Sr==2)?"_12":"");
+    }
+    public bool Bridge(bool dx12){
+        return !dx12 && (EnableFg || Adapter==1 || bridgeInput || Sr==2);
+    }
+    bool bridgeInput;
+    static readonly string[] Ids = {"0","11","12","13"};
+    public int Sr,Fg,Model,Preset,Int8;
+    public bool AutoSr,AutoFg,EnableFg;
+    public int Rate=2,Adapter;
+    public Neural Nr=new Neural();
+    public Routes Copy() {var copy=(Routes)MemberwiseClone();copy.Nr=Nr.Copy();return copy;}
+    public bool Same(Routes b) {return Sr==b.Sr && Fg==b.Fg && Model==b.Model && Preset==b.Preset && Int8==b.Int8 && AutoSr==b.AutoSr && AutoFg==b.AutoFg && EnableFg==b.EnableFg && Rate==b.Rate && Adapter==b.Adapter && Nr.Same(b.Nr);}
+    public static bool SupportsInt8(int vendor,string name) {
+        return vendor==0x10de && Regex.IsMatch(name??"", @"\bGeForce\s+RTX\s+(20|30)\d\d\b", RegexOptions.IgnoreCase);
+    }
+    public void ChooseSr(int i) { AutoSr=false; Sr=i; if(i!=0) {Int8=0; Model=0;} }
+    public void ChooseFg(int i) { AutoFg=false; Fg=i; if(i==1){Int8=0;Rate=2;} }
+    public void SelectEngine(bool sr,int choice,int vendor,string name) {
+        int recommended=vendor==0x10de && (name??"").IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0 ? 0 :
+            sr && vendor==0x8086 ? 2 : 1;
+        int engine=choice==0?recommended:choice-1;
+        if(sr){ ChooseSr(engine);AutoSr=choice==0; }
+        else { ChooseFg(engine);AutoFg=choice==0; }
+    }
+    public void ChooseInt8(int i) {
+        Int8=i;
+        if(i>0) Model=i<3 ? 0 : i<5 ? 3 : 2;
+    }
+    public void Validate(bool supported) {
+        Nr.Validate();
+        if(Rate<2||Rate>4||Adapter<0||Adapter>2)
+            throw new InvalidDataException("无效的倍率或神经渲染配置");
+        if(Sr<0||Sr>2||Fg<0||Fg>2||Preset<0||Preset>2||Model<0||Model>3||Int8<0||Int8>6)
+            throw new InvalidDataException("未知的引擎或预设");
+        if(Sr!=0 && Model!=0) throw new InvalidDataException("超分模型只能用于 DLSS");
+        if(Int8!=0 && (!supported || Sr!=0 || Fg==1 || Model!=(Int8<3?0:Int8<5?3:2)))
+            throw new InvalidDataException("INT8 需要 RTX 20/30、DLSS 超分及兼容的帧生成引擎");
+    }
+    public static Routes Read(Ini o,Ini s) {return Read(o,s,false);}
+    public static Routes Read(Ini o,Ini s,bool dx12) {
+        var r=new Routes();
+        string input=o.Get("Upscalers",dx12?"Dx12Upscaler":"Dx11Upscaler").ToLowerInvariant();
+        r.bridgeInput=!dx12&&input.EndsWith("_12",StringComparison.Ordinal);
+        r.Sr=Array.IndexOf(Upscalers,r.bridgeInput?input.Substring(0,input.Length-3):input);
+        r.AutoSr=Boolean.Parse(o.Get("FrameWeave","AutoSr"));
+        r.AutoFg=Boolean.Parse(o.Get("FrameWeave","AutoFg"));
+        r.Fg=Array.IndexOf(Engines,o.Get("FrameWeave","Generator"));
+        r.EnableFg=o.Get("FrameGen","Enabled")=="true";
+        r.Rate=1+int.Parse(o.Get("DLSSG","InterpolationCount"));
+        r.Adapter=int.Parse(o.Get("FrameWeave","Adapter"));
+        r.Nr.Read(o);
+        r.Model=o.Get("DLSS","RenderPresetOverride")=="true"?Array.IndexOf(Ids,o.Get("DLSS","RenderPresetForAll")):0;
+        r.Preset=Array.IndexOf(Frames,s.Get("DLSSG","Preset"));
+        r.Int8=Array.IndexOf(Modes,s.Get("SuperResolution","Mode"));
+        r.Validate(true);
+        return r;
+    }
+    public void Render(Ini o,Ini s,bool supported) {
+        Validate(supported);
+        bool fsr=Fg==1;
+        string manual=Model>0?"true":"false";
+        o.Set("Upscalers","Dx11Upscaler",Upscaler(false));
+        o.Put("Upscalers","Dx12Upscaler",Upscaler(true));
+        o.Set("FrameWeave","Adapter",Adapter.ToString());
+        o.Set("DlssNr","Enabled",Adapter==1?"true":"false");
+        Nr.Write(o);
+        o.Set("FrameGen","Enabled",EnableFg?"true":"false");
+        o.Set("FrameGen","FGInput",EnableFg?"upscaler":"nofg");
+        o.Set("FrameGen","FGOutput",EnableFg?new string[]{"dlssg","fsrfg","xefg"}[Fg]:"nofg");
+        o.Set("DLSSG","InterpolationCount",(Rate-1).ToString());
+        o.Set("XeFG","InterpolationCount",(Rate-1).ToString());
+        o.Set("FrameWeave","AutoSr",AutoSr?"true":"false");
+        o.Set("FrameWeave","AutoFg",AutoFg?"true":"false");
+        o.Set("DLSS","RenderPresetOverride",manual);
+        o.Set("DLSS","RenderPresetForAll",Ids[Model]);
+        o.Set("DLSS","UseGenericAppIdWithDlss",manual);
+        o.Set("FrameWeave","Generator",Engines[Fg]);
+        s.Set("General","Enabled",fsr||Fg==2?"0":"1");
+        s.Set("FrameGeneration","Engine","DLSS");
+        s.Set("DLSSG","Preset",Frames[Preset]);
+        s.Set("SuperResolution","Mode",Modes[Int8]);
+        if(!Same(Read(o,s))||!Same(Read(o,s,true))) throw new InvalidDataException("配置回读失败");
+    }
+}
+public sealed class Ini
+{
+    public string Data;
+    public Ini(string text){Data=text;}
+    Group Value(string group,string key,out int index) {
+        bool inside=false,seen=false;
+        Group found=null;
+        index=-1;
+        foreach(Match m in Regex.Matches(Data,@"(?m)^[^\r\n]+")){
+            string line=m.Value.TrimStart('\ufeff',' ','\t').Split(';','#')[0].Trim();
+            if(line.StartsWith("[")){
+                inside=String.Equals(line,"["+group+"]",StringComparison.OrdinalIgnoreCase);
+                if(inside && seen) throw new InvalidDataException("重复配置段 "+group);
+                if(inside)seen=true;
+            }else if(inside){
+                Match v=Regex.Match(m.Value,@"^[ \t]*"+Regex.Escape(key)+@"[ \t]*=[ \t]*([^#;\s]+)[ \t]*(?:[;#].*)?$",RegexOptions.IgnoreCase);
+                if(!v.Success)continue;
+                if(found!=null)throw new InvalidDataException("重复配置 "+key);
+                found=v.Groups[1];
+                index=m.Index+found.Index;
+            }
+        }
+        return found;
+    }
+    public string Optional(string group,string key){int index;var g=Value(group,key,out index);return g==null?null:g.Value;}
+    public string Get(string group,string key){
+        var value=Optional(group,key);
+        if(value==null)throw new InvalidDataException("找不到配置 "+group+" / "+key);
+        return value;
+    }
+    public void Put(string group,string key,string v){
+        if(Optional(group,key)!=null){Set(group,key,v);return;}
+        var header=Regex.Match(Data,@"(?im)^[\uFEFF \t]*\["+Regex.Escape(group)+@"\][ \t]*(?:[;#][^\r\n]*)?",RegexOptions.IgnoreCase);
+        if(!header.Success)throw new InvalidDataException("找不到配置段 "+group);
+        Data=Data.Insert(header.Index+header.Length,(Data.Contains("\r\n")?"\r\n":"\n")+key+"="+v);
+    }
+    public void Set(string group,string key,string v){
+        int index;
+        Group g=Value(group,key,out index);
+        if(g==null)throw new InvalidDataException("找不到配置 "+group+" / "+key);
+        Data=Data.Remove(index,g.Length).Insert(index,v);
+    }
+}
+public sealed class RouteStore
+{
+    readonly string root,op,sm;
+    readonly bool dx12;
+    string first,second,autoImage;
+    long checkedAt;
+    // SaveXeFG rewrites its startup snapshot during feature recreation. Only
+    // replace an exact known snapshot, never merge arbitrary changes on a timer.
+    public bool RepairRewrite(){
+        if(autoImage==null || autoImage==first)return false;
+        long time=File.GetLastWriteTimeUtc(op).Ticks;
+        if(time==checkedAt)return false;
+        string live=Load(op);checkedAt=time;
+        if(live!=autoImage || Load(sm)!=second)return false;
+        Replace(op,live,first);return true;
+    }
+    static readonly Encoding Utf8=new UTF8Encoding(false,true);
+    public RouteStore(string folder,bool useDx12=false){
+        dx12=useDx12;
+        root=folder; op=Path.Combine(root,"OptiScaler.ini"); sm=Path.Combine(root,"dlssg_sm86.ini");
+    }
+    static string Load(string path){
+        FileInfo f=new FileInfo(path);
+        if(!f.Exists || f.Length>131072 || (f.Attributes & FileAttributes.ReparsePoint)!=0)
+            throw new IOException("请检查 "+f.Name);
+        return Utf8.GetString(File.ReadAllBytes(path));
+    }
+    public Routes Read(){
+        string a=Load(op), b=Load(sm);
+        Routes r=Routes.Read(new Ini(a),new Ini(b),dx12);
+        if(autoImage==null && a.Contains("JitteredMV") && a.Contains("HighResMV"))autoImage=a;
+        first=a; second=b;
+        return r;
+    }
+    static void Replace(string path,string expected,string text){
+        if(expected==text)return;
+        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            File.WriteAllBytes(temp,Utf8.GetBytes(text));
+            if(Load(path)!=expected) throw new IOException("外部配置已变化，请重新读取");
+            File.Replace(temp,path,null);
+        }finally{if(File.Exists(temp))File.Delete(temp);}
+    }
+    public void Save(Routes next,bool supported){
+        // OptiScaler rewrites whitespace and adds XeFG defaults on feature creation.
+        // Rebase only if no setting owned by this panel has changed.
+        string live=Load(op);
+        if(first!=live){
+            var disk=new Ini(live);var original=new Ini(first);
+            if(!Routes.Read(disk,new Ini(second)).Same(Routes.Read(original,new Ini(second))) ||
+                disk.Get("DlssNr","Enabled")!=original.Get("DlssNr","Enabled") ||
+                disk.Get("Upscalers","Dx11Upscaler")!=original.Get("Upscalers","Dx11Upscaler") ||
+                disk.Optional("Upscalers","Dx12Upscaler")!=original.Optional("Upscalers","Dx12Upscaler") ||
+                disk.Get("FrameGen","FGOutput")!=original.Get("FrameGen","FGOutput") ||
+                disk.Get("FrameGen","FGInput")!=original.Get("FrameGen","FGInput"))
+                throw new IOException("外部配置已变化，请重新读取");
+            if(live.Contains("JitteredMV") && live.Contains("HighResMV"))autoImage=live;
+            first=live;
+        }
+        var a=new Ini(first); var b=new Ini(second);
+        next.Render(a,b,supported);
+        if(Load(op)!=first || Load(sm)!=second) throw new IOException("外部配置已变化，请重新读取");
+        string backup=Path.Combine(root,Array.IndexOf(Environment.GetCommandLineArgs(),"-weaveCheck")>=0?@"PluginBackups\FrameWeave\test":@"PluginBackups\FrameWeave\last");
+        Directory.CreateDirectory(backup);
+        File.WriteAllBytes(Path.Combine(backup,"OptiScaler.ini"),Utf8.GetBytes(first));
+        File.WriteAllBytes(Path.Combine(backup,"dlssg_sm86.ini"),Utf8.GetBytes(second));
+        bool wroteA=false,wroteB=false;
+        try{
+            Replace(op,first,a.Data); wroteA=true;
+            Replace(sm,second,b.Data); wroteB=true;
+            if(Load(op)!=a.Data || Load(sm)!=b.Data)throw new IOException("保存后内容不符");
+            first=a.Data; second=b.Data;
+        }catch{
+            try{if(wroteB)Replace(sm,b.Data,second);}
+            finally{if(wroteA)Replace(op,a.Data,first);}
+            throw;
+        }
+    }
+}
