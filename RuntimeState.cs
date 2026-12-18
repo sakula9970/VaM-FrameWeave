@@ -5,6 +5,116 @@ using BepInEx;
 using UnityEngine.UI;
 
 public sealed partial class FrameWeave {
+    // OptiScaler NR 0.10.3.3 handles its configured shortcut on release.
+    // Only post the reserved F24 to our own foreground Unity window.
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="PostMessageW")]
+    static extern bool PostKey(IntPtr window,uint message,int key,uint bits);
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int GetClassName(IntPtr window,StringBuilder name,int size);
+    bool waitingFg,fgUnknown,fgTarget,fgSent;
+    float fgDeadline;
+    int fgSample,fgGood,fgBefore,fgMismatch,fgAttempts;
+    int fgRate;
+    bool fgAccepted;
+    IntPtr keyWindow;
+    int keyFrame;
+    void RequestFg(){
+        fgTarget=saved.EnableFg;
+        fgRate=fgTarget?(session.LiveRate?saved.Rate:session.Rate):1;
+        fgAccepted=false;
+        fgDeadline=UnityEngine.Time.realtimeSinceStartup+15;
+        fgGood=fgMismatch=fgAttempts=0;
+        fgSent=false;waitingFg=true;
+        fgSample=DX.fw_count(9);
+        fgBefore=DX.fw_count(0);
+        if(session.LiveRate){
+            if(!Foreground()||!Active||capture==null){
+                FinishFg(false,"已保存，请在游戏前台渲染时重新应用");return;
+            }
+            if(DX.dlssgCommand(fgRate)!=0){
+                FinishFg(false,"帧生成后端忙，请稍后重试");return;
+            }
+            Report("DLSS-G submitted "+fgRate+"x");
+        }
+    }
+    void FinishFg(bool confirmed,string message){
+        waitingFg=false;
+        fgUnknown=!confirmed;
+        if(confirmed){
+            session.EnableFg=fgTarget;
+            if(fgTarget)session.Rate=fgRate;
+        }
+        string pending=session.RestartItems(saved);
+        notice=message+(pending==""?"":"，"+pending+"需重启");
+        Report("DLSS-G live rate="+fgRate+"x confirmed="+confirmed+" samples="+fgGood+" "+notice);
+        if(opened)Draw();
+    }
+    bool ReleaseShortcut(){
+        IntPtr hwnd=keyWindow;
+        keyWindow=IntPtr.Zero;
+        uint pid;
+        return hwnd==IntPtr.Zero||(GetWindowThreadProcessId(hwnd,out pid)!=0&&pid==GetCurrentProcessId()&&
+            PostKey(hwnd,257,0x87,0xc0760001u));
+    }
+    void CheckFg(){
+        if(keyWindow!=IntPtr.Zero){
+            if(UnityEngine.Time.frameCount-keyFrame<3)return;
+            if(!ReleaseShortcut()){FinishFg(false,"无法完成插帧切换，请重启");return;}
+        }
+        if(!Foreground()||UnityEngine.Time.realtimeSinceStartup>fgDeadline||DX.fw_count(3)!=0){
+            if(session.LiveRate)DX.dlssgCommand(-1);
+            FinishFg(false,"已保存，插帧未确认，可在前台重试或重启");return;
+        }
+        if(session.LiveRate&&!fgAccepted){
+            int ack=DX.dlssgCommand(0);
+            if(ack==0)return;
+            if(ack!=fgRate){
+                FinishFg(false,ack==-2?"超出后端支持的倍率，请调低倍率":"后端拒绝切换，请检查帧生成配置");return;
+            }
+            fgAccepted=true;
+            fgSample=DX.fw_count(9);fgBefore=DX.fw_count(0);
+            Report("DLSS-G accepted "+fgRate+"x, checking output");
+            return;
+        }
+        int sample=DX.fw_count(9);
+        if(sample==fgSample)return;
+        fgSample=sample;
+        int frames=DX.fw_count(5);
+        if(DX.fw_count(6)!=0||frames<1||DX.fw_count(0)-fgBefore<30){
+            fgGood=fgMismatch=0;return;
+        }
+        if(session.LiveRate){
+            fgGood=frames==fgRate?fgGood+1:0;
+            Report("DLSS-G output="+frames+" target="+fgRate+" consecutive="+fgGood);
+            if(fgGood>=3)FinishFg(true,fgTarget?"已确认 DLSS 插帧 "+fgRate+"×":"已确认暂停插帧");
+            return;
+        }
+        if((frames>1)==fgTarget){
+            fgMismatch=0;
+            // A run of single-frame samples alone can mean a paused window.
+            // Require a transition from multi-frame output for a fresh disable.
+            if(!fgTarget&&!fgSent&&!fgUnknown)return;
+            if(++fgGood>=3)FinishFg(true,fgTarget?"已检测到多帧输出":"已检测到单帧输出");
+            return;
+        }
+        fgGood=0;
+        // Never re-toggle on ambiguous 1-frame samples. Repeated multi-frame
+        // output confirms a missed disable, so a single retry is safe.
+        if(++fgMismatch<(fgSent?4:2)||fgAttempts>=2||(fgSent&&fgTarget))return;
+        IntPtr hwnd=GetForegroundWindow();
+        uint pid;
+        var name=new StringBuilder(64);
+        if(GetWindowThreadProcessId(hwnd,out pid)==0||pid!=GetCurrentProcessId()||
+           GetClassName(hwnd,name,name.Capacity)==0||name.ToString()!="UnityWndClass"||
+           !PostKey(hwnd,256,0x87,0x00760001u)){
+            FinishFg(false,"已保存，无法切换，请将 VaM 主窗口置于前台");return;
+        }
+        fgSent=true;
+        keyWindow=hwnd;keyFrame=UnityEngine.Time.frameCount;
+        fgAttempts++;fgMismatch=0;
+        fgBefore=DX.fw_count(0);
+        Report("DLSS-G live switch requested");
+    }
     Text runtimeLabel;
     bool amdLoaded;
     long logPosition;

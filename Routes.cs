@@ -14,30 +14,82 @@ public sealed class Routes
     public static readonly string[] Labels = {"关闭（原版 FP16）","自动 · 精度（INT8）","自动 · 性能（INT8 2:4）",
         "预设 M · 精度（INT8）","预设 M · 性能（INT8 2:4）","预设 L · 精度（INT8）","预设 L · 性能（INT8 2:4）"};
     static readonly string[] Upscalers = {"dlss","fsr31","xess"};
+    public bool Fsr4;
+    public static string RadeonModel(int vendor,string name){
+        if(vendor!=0x1002)return null;
+        var m=Regex.Match(name??"", @"\bRX\s*([6-9])\d{3}(?:[A-Z]{0,3})\b",RegexOptions.IgnoreCase);
+        if(!m.Success)return null;
+        switch(m.Groups[1].Value){
+            case "6":return "RDNA 2 · INT8";
+            case "7":return "RDNA 3 · INT8";
+            case "9":return "RDNA 4 · FP8";
+            default:return "驱动自动选择";
+        }
+    }
     public string Upscaler(bool dx12){
+        if(Sr==1&&Fsr4)return dx12?"ffx":"ffx_12";
         return Upscalers[Sr]+(!dx12&&(Adapter==1||Sr==2)?"_12":"");
     }
     public bool Bridge(bool dx12){
-        return !dx12 && (EnableFg || Adapter==1 || bridgeInput || Sr==2);
+        return !dx12 && (EnableFg || LiveFgRoute || Adapter==1 || bridgeInput || Fsr4 || Sr==2);
     }
     bool bridgeInput;
+    // With override off OptiScaler may replace all six NGX hints with a
+    // driver preset. Override on + unset presets passes our hints through.
+    public bool StartupOverride {get;private set;}
+    public bool LiveFgRoute {get;private set;}
+    bool dlssgInput;
+    public bool LiveRate {get;private set;}
+    public void DisableFgRoute(){
+        EnableFg=LiveRate=LiveFgRoute=dlssgInput=false;
+    }
+    public void DetectLiveRate(bool available){
+        LiveRate=available&&dlssgInput;
+        if(LiveRate)LiveFgRoute=true;
+    }
+    public bool CanChangeRate(Routes next){
+        return LiveRate && Fg==0 && next.Fg==0 && Rate!=next.Rate;
+    }
+    public bool CanToggleFg(Routes next){
+        return LiveFgRoute && Fg==0 && next.Fg==0 && EnableFg!=next.EnableFg;
+    }
     static readonly string[] Ids = {"0","11","12","13"};
     public int Sr,Fg,Model,Preset,Int8;
     public bool AutoSr,AutoFg,EnableFg;
     public int Rate=2,Adapter;
     public Neural Nr=new Neural();
     public Routes Copy() {var copy=(Routes)MemberwiseClone();copy.Nr=Nr.Copy();return copy;}
-    public bool Same(Routes b) {return Sr==b.Sr && Fg==b.Fg && Model==b.Model && Preset==b.Preset && Int8==b.Int8 && AutoSr==b.AutoSr && AutoFg==b.AutoFg && EnableFg==b.EnableFg && Rate==b.Rate && Adapter==b.Adapter && Nr.Same(b.Nr);}
+    public bool CanChangeModel(Routes next){
+        return Sr==0 && next.Sr==0 && !StartupOverride && Int8==0 && next.Int8==0;
+    }
+    public void ApplyLive(Routes next){
+        if(CanChangeModel(next))Model=next.Model;
+        if(Sr==next.Sr)AutoSr=next.AutoSr;
+        if(Fg==next.Fg)AutoFg=next.AutoFg;
+    }
+    public string RestartItems(Routes next){
+        var items=new System.Collections.Generic.List<string>();
+        if(Sr!=next.Sr)items.Add("超分引擎");
+        else if(Fsr4!=next.Fsr4)items.Add("FSR 版本");
+        else if(Model!=next.Model&&!CanChangeModel(next))items.Add("超分模型");
+        if(Int8!=next.Int8)items.Add("INT8");
+        if(Fg!=next.Fg||(EnableFg!=next.EnableFg&&!CanToggleFg(next)))items.Add("帧生成");
+        if(Preset!=next.Preset)items.Add("插帧预设");
+        if(Rate!=next.Rate&&!CanChangeRate(next))items.Add("倍率");
+        if(Adapter!=next.Adapter||!Nr.Same(next.Nr))items.Add("神经渲染");
+        return String.Join("、",items.ToArray());
+    }
+    public bool Same(Routes b) {return Sr==b.Sr && Fsr4==b.Fsr4 && Fg==b.Fg && Model==b.Model && Preset==b.Preset && Int8==b.Int8 && AutoSr==b.AutoSr && AutoFg==b.AutoFg && EnableFg==b.EnableFg && Rate==b.Rate && Adapter==b.Adapter && Nr.Same(b.Nr);}
     public static bool SupportsInt8(int vendor,string name) {
         return vendor==0x10de && Regex.IsMatch(name??"", @"\bGeForce\s+RTX\s+(20|30)\d\d\b", RegexOptions.IgnoreCase);
     }
-    public void ChooseSr(int i) { AutoSr=false; Sr=i; if(i!=0) {Int8=0; Model=0;} }
+    public void ChooseSr(int i) { AutoSr=false; Sr=i; Fsr4=false; if(i!=0) {Int8=0; Model=0;} }
     public void ChooseFg(int i) { AutoFg=false; Fg=i; if(i==1){Int8=0;Rate=2;} }
     public void SelectEngine(bool sr,int choice,int vendor,string name) {
         int recommended=vendor==0x10de && (name??"").IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0 ? 0 :
             sr && vendor==0x8086 ? 2 : 1;
         int engine=choice==0?recommended:choice-1;
-        if(sr){ ChooseSr(engine);AutoSr=choice==0; }
+        if(sr){ ChooseSr(engine);AutoSr=choice==0;Fsr4=engine==1&&RadeonModel(vendor,name)!=null; }
         else { ChooseFg(engine);AutoFg=choice==0; }
     }
     public void ChooseInt8(int i) {
@@ -50,6 +102,7 @@ public sealed class Routes
             throw new InvalidDataException("无效的倍率或神经渲染配置");
         if(Sr<0||Sr>2||Fg<0||Fg>2||Preset<0||Preset>2||Model<0||Model>3||Int8<0||Int8>6)
             throw new InvalidDataException("未知的引擎或预设");
+        if(Fsr4&&Sr!=1)throw new InvalidDataException("FSR 4 仅用于 FSR 超分");
         if(Sr!=0 && Model!=0) throw new InvalidDataException("超分模型只能用于 DLSS");
         if(Int8!=0 && (!supported || Sr!=0 || Fg==1 || Model!=(Int8<3?0:Int8<5?3:2)))
             throw new InvalidDataException("INT8 需要 RTX 20/30、DLSS 超分及兼容的帧生成引擎");
@@ -60,38 +113,64 @@ public sealed class Routes
         string input=o.Get("Upscalers",dx12?"Dx12Upscaler":"Dx11Upscaler").ToLowerInvariant();
         r.bridgeInput=!dx12&&input.EndsWith("_12",StringComparison.Ordinal);
         r.Sr=Array.IndexOf(Upscalers,r.bridgeInput?input.Substring(0,input.Length-3):input);
+        if(input=="ffx"||input=="ffx_12"){
+            r.Sr=1;r.Fsr4=o.Optional("FrameWeave","FsrVersion")!="3";
+        }
         r.AutoSr=Boolean.Parse(o.Get("FrameWeave","AutoSr"));
         r.AutoFg=Boolean.Parse(o.Get("FrameWeave","AutoFg"));
         r.Fg=Array.IndexOf(Engines,o.Get("FrameWeave","Generator"));
         r.EnableFg=o.Get("FrameGen","Enabled")=="true";
+        string key=o.Optional("Menu","FGShortcutKey");
+        r.dlssgInput=!dx12&&r.EnableFg&&r.Fg==0&&o.Get("FrameGen","FGInput")=="upscaler"&&
+            o.Get("FrameGen","FGOutput")=="dlssg"&&
+            !String.Equals(o.Optional("DLSSG","ForceDMFG"),"true",StringComparison.OrdinalIgnoreCase);
+        r.LiveFgRoute=r.dlssgInput&&(key=="0x87"||key=="135");
         r.Rate=1+int.Parse(o.Get("DLSSG","InterpolationCount"));
         r.Adapter=int.Parse(o.Get("FrameWeave","Adapter"));
         r.Nr.Read(o);
-        r.Model=o.Get("DLSS","RenderPresetOverride")=="true"?Array.IndexOf(Ids,o.Get("DLSS","RenderPresetForAll")):0;
+        bool useOverride=Boolean.Parse(o.Get("DLSS","RenderPresetOverride"));
+        string all=o.Get("DLSS","RenderPresetForAll");
+        bool fixedPreset=useOverride&&!all.Equals("auto",StringComparison.OrdinalIgnoreCase);
+        r.StartupOverride=!useOverride||fixedPreset;
+        foreach(string suffix in PresetSlots){
+            string preset=o.Optional("DLSS","RenderPreset"+suffix);
+            if(preset!=null&&!preset.Equals("auto",StringComparison.OrdinalIgnoreCase))r.StartupOverride=true;
+        }
+        r.Model=Array.IndexOf(Ids,fixedPreset?all:
+            (o.Optional("FrameWeave","SrPreset")??"0"));
         r.Preset=Array.IndexOf(Frames,s.Get("DLSSG","Preset"));
         r.Int8=Array.IndexOf(Modes,s.Get("SuperResolution","Mode"));
         r.Validate(true);
         return r;
     }
+    static readonly string[] PresetSlots={"DLAA","UltraQuality","Quality","Balanced","Performance","UltraPerformance"};
     public void Render(Ini o,Ini s,bool supported) {
         Validate(supported);
         bool fsr=Fg==1;
-        string manual=Model>0?"true":"false";
         o.Set("Upscalers","Dx11Upscaler",Upscaler(false));
         o.Put("Upscalers","Dx12Upscaler",Upscaler(true));
+        o.Put("FrameWeave","FsrVersion",Fsr4?"4":"3");
         o.Set("FrameWeave","Adapter",Adapter.ToString());
         o.Set("DlssNr","Enabled",Adapter==1?"true":"false");
         Nr.Write(o);
         o.Set("FrameGen","Enabled",EnableFg?"true":"false");
         o.Set("FrameGen","FGInput",EnableFg?"upscaler":"nofg");
         o.Set("FrameGen","FGOutput",EnableFg?new string[]{"dlssg","fsrfg","xefg"}[Fg]:"nofg");
+        string key=o.Optional("Menu","FGShortcutKey");
+        if(Fg==0&&(key==null||key=="auto"))o.Put("Menu","FGShortcutKey","0x87");
         o.Set("DLSSG","InterpolationCount",(Rate-1).ToString());
         o.Set("XeFG","InterpolationCount",(Rate-1).ToString());
         o.Set("FrameWeave","AutoSr",AutoSr?"true":"false");
         o.Set("FrameWeave","AutoFg",AutoFg?"true":"false");
-        o.Set("DLSS","RenderPresetOverride",manual);
-        o.Set("DLSS","RenderPresetForAll",Ids[Model]);
-        o.Set("DLSS","UseGenericAppIdWithDlss",manual);
+        // WeaveDX passes the preset on each feature creation, including after
+        // startup. Preserve the old static override for the SM86 INT8 modes.
+        bool pinned=Int8!=0 && Model>0;
+        o.Put("FrameWeave","SrPreset",Ids[Model]);
+        o.Set("DLSS","RenderPresetOverride",Sr==0?"true":"false");
+        o.Set("DLSS","RenderPresetForAll",pinned?Ids[Model]:"auto");
+        if(Sr==0)foreach(string suffix in PresetSlots)
+            if(o.Optional("DLSS","RenderPreset"+suffix)!=null)o.Set("DLSS","RenderPreset"+suffix,"auto");
+        o.Set("DLSS","UseGenericAppIdWithDlss",Sr==0?"true":"false");
         o.Set("FrameWeave","Generator",Engines[Fg]);
         s.Set("General","Enabled",fsr||Fg==2?"0":"1");
         s.Set("FrameGeneration","Engine","DLSS");
@@ -177,6 +256,17 @@ public sealed class RouteStore
         first=a; second=b;
         return r;
     }
+    // Recovery must not run the regular settings migration or touch the model INI.
+    public Routes RecoverFg(){
+        string raw=Load(op);
+        var ini=new Ini(raw);
+        ini.Set("FrameGen","Enabled","false");
+        ini.Set("FrameGen","FGInput","nofg");
+        ini.Set("FrameGen","FGOutput","nofg");
+        Routes.Read(ini,new Ini(Load(sm)),dx12);
+        Replace(op,raw,ini.Data);
+        return Read();
+    }
     static void Replace(string path,string expected,string text){
         if(expected==text)return;
         string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -187,13 +277,16 @@ public sealed class RouteStore
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
     public void Save(Routes next,bool supported){
+        RepairRewrite();
         // OptiScaler rewrites whitespace and adds XeFG defaults on feature creation.
         // Rebase only if no setting owned by this panel has changed.
         string live=Load(op);
         if(first!=live){
             var disk=new Ini(live);var original=new Ini(first);
             if(!Routes.Read(disk,new Ini(second)).Same(Routes.Read(original,new Ini(second))) ||
+                disk.Optional("FrameWeave","FsrVersion")!=original.Optional("FrameWeave","FsrVersion") ||
                 disk.Get("DlssNr","Enabled")!=original.Get("DlssNr","Enabled") ||
+                disk.Get("DLSS","RenderPresetOverride")!=original.Get("DLSS","RenderPresetOverride") ||
                 disk.Get("Upscalers","Dx11Upscaler")!=original.Get("Upscalers","Dx11Upscaler") ||
                 disk.Optional("Upscalers","Dx12Upscaler")!=original.Optional("Upscalers","Dx12Upscaler") ||
                 disk.Get("FrameGen","FGOutput")!=original.Get("FrameGen","FGOutput") ||

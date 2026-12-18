@@ -122,7 +122,7 @@ public sealed partial class FrameWeave
         int n=choices.Length;
         for(int i=0;i<n;i++){
             int k=i,left=(width-6)*i/n,right=(width-6)*(i+1)/n;
-            bool available=enabled && !(id=="Rate" && i>0 && draft.Fg==1);
+            bool available=enabled && !(id=="FsrVersion"&&i==1&&radeon==null) && !(id=="Rate" && i>0 && draft.Fg==1);
             var tile=Fill(body,id+k,x+3+left,y,right-left,34,!available?Track:value==k?Accent:Track);
             if(available){
                 var button=tile.gameObject.AddComponent<Button>();button.targetGraphic=tile;
@@ -185,10 +185,18 @@ public sealed partial class FrameWeave
         string[] levels={"超级性能","性能","均衡","质量","超高质量",draft.Sr==0?"DLAA":"原生 AA"};
         Select("Quality",levels,Array.IndexOf(QualityCodes,quality.Value),170,135,539,
             delegate(int i){quality.Value=QualityCodes[i];Persist();},true,1);
+        if(draft.Sr==1){
+            Label("FSR 版本",36,182,130,34,15,Soft);
+            Select("FsrVersion",new string[]{"FSR 3.1","FSR 4 · 实验"},draft.Fsr4?1:0,170,182,322,
+                delegate(int i){draft.Fsr4=i==1;});
+            Label(radeon??"FSR 4 需要 RX 6000 或更新",495,182,215,34,14,radeon==null?Dim:Accent,false,true);
+        }else{
         Label("DLSS 模型",36,182,130,34,15,Soft);
         Select("Model",new string[]{"自动","预设 K","预设 L","预设 M"},draft.Model,170,182,377,delegate(int i){draft.Model=i;draft.Int8=0;},draft.Sr==0);
         Label(draft.Sr!=0?"仅 DLSS 可用":draft.Int8!=0?"由 INT8 档位指定":draft.Model==0?"按画质自动选择":"指定模型 "+Routes.Models[draft.Model],550,182,159,34,14,draft.Sr==0?Accent:Dim,false,true);
-        string srHelp=draft.Sr==1?"FSR 3.1 使用当前图形接口。画质模式调整内部渲染分辨率。":
+        }
+        string srHelp=draft.Fsr4?(dx12?"DX12 原生":"DX11 桥接至 DX12")+"，重启后由运行库选择模型。设备不支持时优先回退 FSR 3。":
+            draft.Sr==1?"FSR 3.1 使用当前图形接口。画质模式调整内部渲染分辨率。":
             draft.Sr==2&&dx12?"XeSS 直接使用 DX12，首次启动需要构建着色器。":
             draft.Sr==2?"XeSS 通过 DX11 / DX12 共享纹理，首次启动需要构建着色器。":
             draft.Model==0?"自动模式下，超级性能用 L，性能用 M，其余用 K。":"手动模式保持所选画质的渲染比例，向 DLSS 请求指定模型。";
@@ -212,15 +220,15 @@ public sealed partial class FrameWeave
         string why=!supported?"当前显卡不支持，保留原生精度":draft.Sr!=0?"请先选择 DLSS 超分":draft.Fg==1?"FSR 插帧会停用 INT8 补丁":"实验选项，DX11 下效果需验证";
         Label(why,36,469,343,29,14,Soft);
         Key("INT8Menu",Int8Label(draft.Int8)+"    ▾",385,451,324,40,delegate{Change(delegate{menu=true;});},menu,allow||draft.Int8!=0);
-        string active="启动配置    "+Routes.Engines[session.Sr]+(session.Sr==0?" "+Routes.Models[session.Model]:"")+"   /   "+(session.EnableFg?Routes.Engines[session.Fg]+(session.Fg==0?" "+Routes.Frames[session.Preset]:""):"插帧已关");
+        string active="当前设置    "+SrLabel()+(session.Sr==0?" "+Routes.Models[session.Model]:"")+"   /   "+(session.EnableFg?Routes.Engines[session.Fg]+(session.Fg==0?" "+Routes.Frames[session.Preset]:"")+" "+session.Rate+"×":"插帧已关");
         runtimeLabel=Label(session.Adapter!=0?RuntimeText():active,24,515,318,30,14,Paper,true);
         metrics=Label("读取渲染计数…",335,515,390,30,13,Green);
         sampleAt=0;
         bool dirty=!draft.Same(saved),pending=!saved.Same(session);
-        Label(notice??(dirty?"引擎和预设有更改，保存并重启 VaM 后生效":pending?"已保存，等待重启 VaM":"画质和 RCAS 即时生效。插帧与引擎需保存后重启。"),
+        Label(ApplyHint(dirty,session.LiveRate?"DLSS 插帧开关与倍率可实时切换，A/B/C 需重启。":session.Sr==0&&session.StartupOverride?"当前超分预设受启动配置限制，改动后需重启":session.LiveFgRoute?"当前后端只支持暂停和恢复，倍率与预设需重启。":"画质即时生效。首次开启帧生成需重启。"),
             24,550,435,43,14,dirty||pending||notice!=null?Accent:Soft);
         Key("Reload","重新读取",465,552,106,39,delegate{Change(Reload);});
-        Key("Save","保存配置",581,552,144,39,delegate{Change(Save);},true,dirty);
+        Key("Save","应用并保存",581,552,144,39,delegate{Change(Save);},true,CanApply());
         if(menu){
             Key("Dismiss","",0,0,W,H,delegate{Change(delegate{});});
             body.Find("Dismiss").GetComponent<Image>().color=new Color(0,0,0,.4f);

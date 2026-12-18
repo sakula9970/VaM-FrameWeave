@@ -13,6 +13,15 @@ internal static class DX {
     }
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern IntPtr LoadLibraryW(string name);
     [DllImport("kernel32.dll",ExactSpelling=true)]static extern IntPtr GetProcAddress(IntPtr module,string symbol);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]static extern IntPtr GetModuleHandleW(string name);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate int DlssgCommand(int operation);
+    internal static DlssgCommand dlssgCommand,fsrVersion;
+    internal static DlssgCommand BootGuard(){
+        var opti=GetModuleHandleW("winmm.dll");
+        if(opti==IntPtr.Zero||GetProcAddress(opti,"FrameWeaveBootV1")==IntPtr.Zero)return null;
+        return Export<DlssgCommand>(opti,"FrameWeaveBootV1");
+    }
     // Loading this DLL through kernel32 does not notify Unity's native-plugin
     // manager, so UnityPluginLoad would never run. A DllImport call makes Unity
     // load the plugin from VaM_Data/Plugins and dispatch its callbacks.
@@ -49,6 +58,11 @@ internal static class DX {
         if((fw_is_d3d12()!=0)!=requireUnityLoad)throw new IOException("Unity / WeaveDX renderer mismatch, status=0x"+fw_status().ToString("X2"));
         render=Export<Open>(m,"fw_open")(folder);
         if(render==IntPtr.Zero)throw new IOException("OptiScaler NGX "+(requireUnityLoad?"D3D12":"D3D11")+" entry points missing");
+        var opti=GetModuleHandleW("winmm.dll");
+        if(opti!=IntPtr.Zero && GetProcAddress(opti,"FrameWeaveFsrV1")!=IntPtr.Zero)
+            fsrVersion=Export<DlssgCommand>(opti,"FrameWeaveFsrV1");
+        if(!requireUnityLoad && opti!=IntPtr.Zero && GetProcAddress(opti,"FrameWeaveDlssgV1")!=IntPtr.Zero)
+            dlssgCommand=Export<DlssgCommand>(opti,"FrameWeaveDlssgV1");
     }
 }
 public sealed class WeavePresent:MonoBehaviour{
@@ -157,7 +171,11 @@ public sealed class WeaveCamera:MonoBehaviour{
             Graphics.Blit(depth==null?Texture2D.blackTexture:depth,z);
             if(serial==0)owner.Report("Inputs depth="+(depth!=null)+" motion="+(velocity!=null));
             frame.jx=-jitterX;frame.jy=-jitterY;
-            frame.dlssg=owner.Dlssg?1:0;frame.nr=owner.NvidiaNr?1:0;frame.amount=owner.Strength;frame.autoExp=owner.Exposure?1:0;frame.model=owner.SelectedPreset;
+            frame.dlssg=owner.Dlssg?1:0;frame.nr=owner.NvidiaNr?1:0;frame.amount=owner.Strength;frame.autoExp=owner.Exposure?1:0;
+            if(frame.model!=owner.SelectedPreset){
+                frame.model=owner.SelectedPreset;
+                reset=3;baseSr=DX.fw_count(0);baseSharp=DX.fw_count(1);
+            }
             frame.dt=Time.unscaledDeltaTime*1000;frame.reset=reset>0?1:0;
             if(reset>0)reset--;
             int slot=serial++&15;

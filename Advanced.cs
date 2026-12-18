@@ -40,9 +40,9 @@ public sealed partial class FrameWeave{
         bool dirty=!draft.Same(saved),pending=!saved.Same(session);
         runtimeLabel=Label(RuntimeText(),24,515,280,30,14,Paper,true);
         metrics=Label(Status(),306,515,412,30,14,Green);
-        Label(notice??(dirty?"有未保存的更改，保存后重启 VaM":pending?"已保存，等待重启 VaM":tab==0?"锐化、抖动、曝光和缩放即时生效":draft.Adapter==0?"可先保存调校，启用请到「图像设置」":"神经渲染参数需保存后重启 VaM"),24,550,435,43,14,dirty||pending||notice!=null?Accent:Soft);
+        Label(ApplyHint(dirty,tab==0?"锐化、抖动、曝光和缩放即时生效":draft.Adapter==0?"可先保存调校，启用请到「图像设置」":"神经渲染参数需保存后重启 VaM"),24,550,435,43,14,dirty||pending||notice!=null?Accent:Soft);
         Key("Reload","重新读取",465,552,106,39,delegate{Change(Reload);});
-        Key("Save","保存配置",581,552,144,39,delegate{Change(Save);},true,dirty);
+        Key("Save","应用并保存",581,552,144,39,delegate{Change(Save);},true,CanApply());
     }
     void ImageOptions(){
         Label("RCAS 锐化",36,135,200,34,19,Paper,true);

@@ -6,9 +6,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.2.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.2.2-beta")]
-[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.2")]
+[assembly: System.Reflection.AssemblyVersion("0.2.4.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.2.4-preview")]
+[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.4")]
 public sealed partial class FrameWeave:BaseUnityPlugin
 {
     Font font;
@@ -29,18 +29,66 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(srOn.Value&&session.Bridge(dx12))return "DX11  ·  桥接至 DX12";
         return apiName+"  ·  原生";
     }
-    string gpu,notice;
+    string gpu,notice,radeon;
+    string SrLabel(){return session.Sr!=1?Routes.Engines[session.Sr]:session.Fsr4?"FSR 4 请求":"FSR 3.1";}
+    string FsrOutput(){
+        if(!session.Fsr4&&!dx12)return "FSR 3.1";
+        int code=DX.fsrVersion==null?0:DX.fsrVersion(0);
+        if(code<=0)return "FSR 版本待确认";
+        return (session.Fsr4&&code<40000?"回退 ":"")+"FSR "+(code/10000)+"."+(code/100%100)+"."+(code%100);
+    }
     float sampleAt,scan;
     WeaveCamera capture;
     public bool Active {get{return ready&&(srOn.Value||rcas.Value)&&!UnityEngine.XR.XRSettings.enabled;}}
     public bool NvidiaNr {get{return session.Adapter==1;}}
-    public bool Dlssg {get{return session.EnableFg && session.Fg==0;}}
+    // Keep sampling after suspension so that a resume can be verified.
+    public bool Dlssg {get{return (session.EnableFg && session.Fg==0)||session.LiveFgRoute;}}
     public int Quality {get{return srOn.Value?quality.Value:-1;}}
     public bool Exposure {get{return exposure.Value;}}
     public bool Jitter {get{return jitter.Value;}}
     public int SelectedPreset {get{return session.Model==0?0:10+session.Model;}}
     public float Strength {get{return rcas.Value?power.Value*.1f:0;}}
     public void Report(string s){Logger.LogInfo(s);}
+    DX.DlssgCommand bootGuard;
+    float bootStarted;
+    bool showRecovery;
+    void ReadStartup(){
+        bootStarted=Time.realtimeSinceStartup;
+        bootGuard=DX.BootGuard();
+        int stage=bootGuard==null?0:bootGuard(0);
+        if(stage<=0){
+            session=store.Read();
+            if(stage<0)Logger.LogWarning("启动保护标记被占用或不可写，本次无法记录启动状态");
+            if(!session.EnableFg||stage<0)bootGuard=null;
+            return;
+        }
+        string[] stages={"","图形后端启动","Streamline 初始化","设备绑定","首次渲染"};
+        string at=stage<stages.Length?stages[stage]:"帧生成启动";
+        notice="上次在"+at+"阶段中断，已自动关闭帧生成。";
+        showRecovery=true;
+        try{
+            session=store.RecoverFg();
+            FinishStartup();
+        }catch(IOException e){
+            RecoveryWriteFailed(e);
+        }catch(UnauthorizedAccessException e){
+            RecoveryWriteFailed(e);
+        }
+        Logger.LogWarning(notice);
+    }
+    void RecoveryWriteFailed(Exception ex){
+        // The early backend has already suppressed FG. Keep the marker for another attempt.
+        bootGuard=null;
+        session=store.Read();
+        session.DisableFgRoute();
+        notice="上次启动中断，本次已关闭帧生成。配置写入失败，请检查权限。";
+        Logger.LogWarning(ex.Message);
+    }
+    void FinishStartup(){
+        if(bootGuard==null)return;
+        bootGuard(1);bootGuard=null;
+        Report("FrameWeave startup guard cleared");
+    }
     void Persist(){Config.Save();}
     void Awake(){
         useGUILayout=false;
@@ -59,12 +107,13 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             power.Value=Mathf.Clamp(power.Value,1,10);quality.Value=Mathf.Clamp(quality.Value,0,5);
             scale.Value=Mathf.Clamp(scale.Value,.75f,2.5f);
             gpu=SystemInfo.graphicsDeviceName;
+            radeon=Routes.RadeonModel(SystemInfo.graphicsDeviceVendorID,gpu);
             supported=Routes.SupportsInt8(SystemInfo.graphicsDeviceVendorID,gpu);
             var api=SystemInfo.graphicsDeviceType;
             dx12=api==GraphicsDeviceType.Direct3D12;
             apiName=dx12?"DX12":api==GraphicsDeviceType.Direct3D11?"DX11":api.ToString();
             store=new RouteStore(Paths.GameRootPath,dx12);
-            session=store.Read(); saved=session.Copy(); draft=session.Copy();
+            ReadStartup(); saved=session.Copy(); draft=session.Copy();
             if(session.EnableFg||session.Adapter!=0)srOn.Value=true;
             if(session.Adapter==2){
                 try{AmdAdapter.Start(Paths.GameRootPath,SystemInfo.graphicsDeviceVendorID,session.Nr);amdLoaded=true;}
@@ -79,37 +128,68 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             go.SetActive(false);
             if(!dx12&&api!=GraphicsDeviceType.Direct3D11)throw new NotSupportedException(apiName);
             DX.Start(Path.GetDirectoryName(Info.Location),Paths.GameRootPath,dx12);
+            session.DetectLiveRate(DX.dlssgCommand!=null);
             ready=true;
+            Report("DLSS-G live rate control="+session.LiveRate);
             Report("Standalone "+apiName+(session.Bridge(dx12)?" bridge to DX12":" native")+" | "+gpu+" | SR "+Routes.Engines[session.Sr]+" | FG "+(session.EnableFg?Routes.Engines[session.Fg]:"off")+" | NR "+session.Adapter+" | RCAS "+Strength);
         }catch(Exception ex){Logger.LogError(ex);}
     }
     void Advanced(){advanced=!advanced;if(advanced)tab=0;menu=false;notice=null;Draw();}
     void Close(){opened=false;advanced=false;menu=false;canvas.gameObject.SetActive(false);}
+    string ApplyHint(bool dirty,string idle){
+        if(waitingFg)return "正在检查帧生成切换结果，请保持游戏在前台";
+        if(notice!=null)return notice;
+        Routes next=dirty?draft:saved;
+        string pending=session.RestartItems(next);
+        bool live=session.CanChangeModel(next)&&session.Model!=next.Model;
+        if(session.CanChangeRate(next))return (next.EnableFg?"应用后切换至 "+next.Rate+"×":"下次开启插帧时使用 "+next.Rate+"×")+(pending==""?"":"，"+pending+"需重启");
+        if(session.CanToggleFg(next))return "应用后尝试切换帧生成"+(pending.Length==0?"，请保持游戏在前台":"，"+pending+"需重启");
+        if(pending.Length!=0)
+            return (dirty?(live?"可切换超分模型，":"应用后，"):"已保存，")+pending+"需重启";
+        if(live)return dirty?"应用后切换 DLSS 超分模型，无需重启":"点击应用以切换已读取的模型";
+        return dirty?"点击应用并保存":idle;
+    }
+    bool CanApply(){
+        return !waitingFg&&(!draft.Same(saved)||(session.CanChangeModel(draft)&&session.Model!=draft.Model)||NeedsFgRequest(draft));
+    }
+    bool NeedsFgRequest(Routes next){
+        return session.CanToggleFg(next)||(session.CanChangeRate(next)&&next.EnableFg)||
+            (fgUnknown&&session.LiveFgRoute&&next.Fg==0);
+    }
     void Save(){
-        if(draft.Same(saved))return;
+        if(!CanApply())return;
         if((draft.EnableFg||draft.Adapter!=0)&&!srOn.Value)throw new IOException("请先开启超分以提供渲染输入");
+        if(draft.Fsr4&&radeon==null)throw new IOException("当前显卡请使用 FSR 3.1");
         if(draft.Adapter==1 && (SystemInfo.graphicsDeviceVendorID!=0x10de|| !System.Text.RegularExpressions.Regex.IsMatch(gpu,@"RTX [345]0\d\d")))
             throw new IOException("独立 INT8 模型需要 RTX 30 / 40 / 50");
         if(draft.Adapter==2 && SystemInfo.graphicsDeviceVendorID!=0x1002)
             throw new IOException("AMD 实验路径需要 Radeon 显卡，当前显卡不能应用");
         if(draft.Adapter==2)AmdAdapter.Check(Paths.GameRootPath,SystemInfo.graphicsDeviceVendorID);
-        store.Save(draft,supported);saved=draft.Copy();
-        notice=saved.Same(session)?"已恢复启动配置":"已保存，重启 VaM 后生效";
+        if(!draft.Same(saved)){store.Save(draft,supported);saved=draft.Copy();}
+        int previous=session.Model;
+        session.ApplyLive(saved);
+        bool changed=previous!=session.Model;
+        if(changed)Report("DLSS SR preset request "+Routes.Models[previous]+" -> "+Routes.Models[session.Model]);
+        string pending=session.RestartItems(saved);
+        string result=!changed?"已保存":srOn.Value?"已请求切换超分模型":"下次开启超分时切换模型";
+        notice=pending.Length==0?result:result+"，"+pending+"需重启";
+        if(NeedsFgRequest(saved))RequestFg();
+        else if(session.CanChangeRate(saved)&&!saved.EnableFg)notice+="，下次开启插帧时使用 "+saved.Rate+"×";
     }
     void CheckSaved(){
-        if(!session.EnableFg || saved.Same(session))return;
+        if(!Dlssg&&!session.EnableFg)return;
         try{if(store.RepairRewrite())Report("Restored saved settings after OptiScaler SaveXeFG");}
         catch(Exception e){Logger.LogWarning(e.Message);}
     }
-    void Reload(){saved=store.Read();draft=saved.Copy();notice="已重新读取磁盘配置";}
+    void Reload(){if(waitingFg)return;CheckSaved();saved=store.Read();draft=saved.Copy();notice="已重新读取磁盘配置";}
     void Change(Action change){
         notice=null;menu=false;
         try{change();}catch(Exception ex){notice=ex.GetBaseException().Message;Logger.LogWarning(ex);}
         Draw();
     }
     void ToggleSr(){
-        if(srOn.Value && (session.EnableFg||session.Adapter!=0||draft.EnableFg||draft.Adapter!=0)){
-            notice="请先停用神经渲染和帧生成，保存并重启";return;
+        if(srOn.Value && (waitingFg||fgUnknown||session.EnableFg||session.Adapter!=0||draft.EnableFg||draft.Adapter!=0)){
+            notice="请先关闭神经渲染和帧生成，并应用设置";return;
         }
         srOn.Value=!srOn.Value;Persist();
     }
@@ -120,7 +200,18 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     void Rate(int i){draft.Rate=draft.Fg==1?2:i+2;}
     void Update(){
         if(canvas==null)return;
+        if(ready&&(bootGuard!=null||showRecovery)){
+            float elapsed=Time.realtimeSinceStartup-bootStarted;
+            if(bootGuard!=null&&((capture!=null&&DX.fw_count(0)>=30)||elapsed>=60f))
+                FinishStartup();
+            if(showRecovery&&(capture!=null||elapsed>=12f)){
+                showRecovery=false;
+                if(!opened){opened=true;canvas.gameObject.SetActive(true);Draw();}
+            }
+        }
+        if(ready&&waitingFg)CheckFg();
         if(hotkey.Value.IsDown()){
+            showRecovery=false;
             if(opened)Close();else {opened=true;canvas.gameObject.SetActive(true);Draw();}
         }
         if(opened&&Input.GetKeyDown(KeyCode.Escape)){if(menu)Change(delegate{});else if(advanced)Advanced();else Close();}
@@ -141,7 +232,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(apiLabel!=null)apiLabel.text=ApiLabel();
         PollRuntime();
         if(runtimeLabel!=null && (advanced||session.Adapter!=0))runtimeLabel.text=RuntimeText();
-        if(metrics!=null)metrics.text=Status();
+        if(metrics!=null)metrics.text=(session.Sr==1&&srOn.Value?FsrOutput()+"   ":"")+Status();
     }
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
@@ -158,13 +249,19 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(UnityEngine.XR.XRSettings.enabled)return "VR 模式已暂停桌面渲染";
         if(rcas.Value && DX.fw_count(4)!=0)return "锐化已暂停  0x"+DX.fw_count(4).ToString("X8");
         if(session.EnableFg && !Dlssg)return "超分 "+DX.fw_count(0)+"   "+Routes.Engines[session.Fg]+" 插帧"+fgState+(rcas.Value?"   锐化 "+DX.fw_count(1):"");
+        if(Dlssg&&waitingFg)return "超分 "+DX.fw_count(0)+"   正在确认 "+fgRate+"×   "+fgGood+"/3";
+        if(Dlssg&&fgUnknown)return "超分 "+DX.fw_count(0)+"   插帧切换未确认";
+        if(Dlssg&&!session.EnableFg)return "超分 "+DX.fw_count(0)+"   插帧已暂停";
         if(Dlssg&&!Foreground())return "超分 "+DX.fw_count(0)+"   窗口失焦，插帧可能暂停";
         if(Dlssg && DX.fw_count(6)>=0)
             return "超分 "+DX.fw_count(0)+"   "+(DX.fw_count(6)!=0?"插帧异常 "+DX.fw_count(6):"插帧采样 "+DX.fw_count(5)+" 帧")+(rcas.Value?"   锐化 "+DX.fw_count(1):"");
         return (srOn.Value?"超分  "+DX.fw_count(0)+" 帧":"超分已关")+"     跳过  "+DX.fw_count(2)+"     RCAS  "+(rcas.Value?DX.fw_count(1)+" 帧":"关闭");
     }
     void OnApplicationQuit(){
+        FinishStartup();
         if(!ready)return;
+        if(waitingFg&&session.LiveRate)DX.dlssgCommand(-1);
+        ReleaseShortcut();
         CheckSaved();Report("Final "+Status());
         ready=false;if(capture!=null)capture.enabled=false;
         GL.IssuePluginEvent(DX.render,16);

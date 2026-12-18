@@ -12,3 +12,5 @@ FrameWeave 原创代码使用 GPL-3.0-only。下列第三方内容按各自条�
 Unity Native Plugin API 的 IUnityGraphics.h、IUnityInterface.h 和 UnityGraphicsD3D12.h 保留 Unity Technologies ApS 的版权及 [Unity Companion License](https://unity.com/legal/licenses/unity-companion-license) 声明。仅供依赖 Unity 的项目按该许可使用。
 
 [BepInEx](https://github.com/BepInEx/BepInEx) 和 VaM 的程序集由使用者自行提供。仓库不包含游戏程序、模型权重、授权信息或第三方运行库。各厂商商标归其权利人所有。
+
+0.2.4 预览版安装器内置基于 OptiScaler NR v0.10.3.3 源码编译的修改版游戏后端 winmm.dll。上游采用 GPL v3。修改包括启动保护、Win10 兼容、Streamline 初始化保护和实时倍率。详见 [修改与构建说明](backend/README.md)。上游原始压缩包继续提供配套运行库。

@@ -53,3 +53,118 @@ foreach($engine in 0..2){foreach($adapter in 0..1){foreach($enable in $false,$tr
     if($a.Get('Upscalers','Dx11Upscaler') -ne $name -or [Routes]::Read($a,$b).Bridge($false) -ne ($bridgeSr -or $enable)){throw 'DX11 route'}
 }}}
 "Passed 12 DX11/DX12 route combinations."
+foreach($dx12 in $false,$true){
+    $current=$state.Copy()
+    $current.ChooseSr(0);$current.ChooseFg(0);$current.ChooseInt8(0)
+    $current.EnableFg=$true
+    $a=[Ini]::new($original);$b=[Ini]::new($sm)
+    foreach($preset in 1,2,3,0,3,1,0){
+        $next=$current.Copy()
+        $next.Model=$preset
+        $next.Render($a,$b,$true)
+        $current.ApplyLive($next)
+        if(!$current.Same($next) -or $current.RestartItems($next) -or $current.StartupOverride){throw 'Live SR'}
+        $current=[Routes]::Read($a,$b,$dx12)
+        if(!$current.Same($next) -or $current.StartupOverride){throw 'Persisted SR'}
+    }
+    $mixed=$current.Copy()
+    $mixed.Model=1;$mixed.Rate=if($current.Rate -eq 2){4}else{2}
+    $mixed.Preset=($current.Preset+1)%3
+    $mixed.EnableFg=$false
+    $current.ApplyLive($mixed)
+    $live=$current.Copy()
+    $live.DetectLiveRate($true)
+    if($live.LiveRate -eq $dx12){throw 'Rate API scope'}
+    foreach($target in 3,4,2){
+        $change=$live.Copy();$change.Rate=$target
+        $canApply=!$dx12 -and $target -ne $live.Rate
+        if($live.CanChangeRate($change) -ne $canApply){throw 'Rate availability'}
+        $previous=$live.Rate
+        $live.ApplyLive($change)
+        if($live.Rate -ne $previous){throw 'Rate updated without presentation confirmation'}
+        if($canApply -and $live.RestartItems($change)){throw 'Unexpected restart'}
+        $live.Rate=$target
+    }
+    $change=$live.Copy();$change.ChooseFg(2);$change.Rate=4
+    if($live.CanChangeRate($change) -or !$live.RestartItems($change).Contains('倍率')){throw 'XeFG guard'}
+    $off=$current.Copy();$off.EnableFg=$false
+    $offIni=[Ini]::new($original);$offSm=[Ini]::new($sm)
+    $off.Render($offIni,$offSm,$true)
+    $off=[Routes]::Read($offIni,$offSm,$dx12);$off.DetectLiveRate($true)
+    if($off.LiveRate){throw 'No swapchain at launch'}
+    if($current.CanToggleFg($mixed) -eq $dx12){throw 'DLSS-G foreground route'}
+    if(!$dx12){
+        $paused=$current.Copy();$paused.EnableFg=$false
+        if(!$paused.Bridge($false) -or !$paused.CanToggleFg($current)){throw 'Lost bridge while paused'}
+        $custom=[Ini]::new($a.Data)
+        $custom.Set('Menu','FGShortcutKey','0x23')
+        if([Routes]::Read($custom,$b).CanToggleFg($mixed)){throw 'Custom shortcut'}
+        $custom=[Ini]::new($a.Data)
+        $custom.Put('DLSSG','ForceDMFG','true')
+        if([Routes]::Read($custom,$b).CanToggleFg($mixed)){throw 'Dynamic FG'}
+    }
+    $pending=if($dx12){'帧生成、插帧预设、倍率'}else{'插帧预设、倍率'}
+    if($current.Model -ne 1 -or !$current.EnableFg -or $current.Preset -eq $mixed.Preset -or $current.Rate -eq $mixed.Rate -or
+       $current.RestartItems($mixed) -ne $pending){throw 'Mixed changes'}
+    $a.Data=$a.Data -replace '(?m)^SrPreset=.*$',''
+    $a.Set('DLSS','RenderPresetOverride','true');$a.Set('DLSS','RenderPresetForAll','12')
+    $old=[Routes]::Read($a,$b,$dx12)
+    if(!$old.StartupOverride -or $old.Model -ne 2 -or $old.CanChangeModel($current)){throw 'Legacy lock'}
+    $old.ApplyLive($current)
+    if($old.Model -ne 2){throw 'Legacy override ignored'}
+    $current.Render($a,$b,$true)
+    $new=[Routes]::Read($a,$b,$dx12)
+    if(!$new.CanChangeModel($current) -or $new.Model -ne 1){throw 'Migration'}
+    $next=$new.Copy();$next.ChooseInt8(3)
+    $next.Render($a,$b,$true)
+    if($new.CanChangeModel($next) -or $next.CanChangeModel($new) -or $a.Get('DLSS','RenderPresetOverride') -ne 'true'){throw 'INT8'}
+    $next=$new.Copy();$next.ChooseSr(1)
+    if($new.CanChangeModel($next) -or $next.CanChangeModel($new)){throw 'Another engine'}
+}
+"Passed DLSS SR live presets, mixed FG changes, legacy migration, INT8 and engine guards."
+# Exercise crash recovery on disposable files, including an older pinned preset.
+$temp=Join-Path ([IO.Path]::GetTempPath()) ("FrameWeave-verify-"+[guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($temp) | Out-Null
+$op=Join-Path $temp 'OptiScaler.ini'
+$patch=Join-Path $temp 'dlssg_sm86.ini'
+try{
+    foreach($engine in 0..2){
+        $src=[Ini]::new($original)
+        $models=[Ini]::new($sm)
+        $r=$state.Copy(); $r.ChooseFg($engine); $r.EnableFg=$true
+        if($engine -ne 1){$r.Rate=4}
+        $r.Preset=1
+        $r.Render($src,$models,$true)
+        $src.Set('DLSS','RenderPresetForAll','13')
+        $src.Data+="`r`n[FSR]`r`nFsrAgilitySDKUpgrade=true`r`n"
+        [IO.File]::WriteAllText($op,$src.Data)
+        [IO.File]::WriteAllText($patch,$models.Data)
+        $expected=$src.Data.Replace("Enabled=true`nFGInput=upscaler","Enabled=false`nFGInput=nofg").Replace("Enabled=true`r`nFGInput=upscaler","Enabled=false`r`nFGInput=nofg") -replace '(?m)^FGOutput=\w+','FGOutput=nofg'
+        $store=[RouteStore]::new($temp,$false)
+        $off=$store.RecoverFg()
+        $off.DetectLiveRate($true)
+        if($off.EnableFg -or $off.LiveRate -or $off.Model -ne 3 -or $off.Preset -ne 1 -or $off.Rate -ne $r.Rate){throw 'Recovery state'}
+        if([IO.File]::ReadAllText($op) -cne $expected -or [IO.File]::ReadAllText($patch) -cne $models.Data){throw 'Unexpected recovery edits'}
+        $null=$store.RecoverFg()
+        if([IO.File]::ReadAllText($op) -cne $expected){throw 'Recovery not idempotent'}
+    }
+}finally{
+    [IO.File]::Delete($op);[IO.File]::Delete($patch)
+    [IO.Directory]::Delete($temp)
+}
+'Passed startup recovery and preset preservation for DLSS, XeSS and FSR.'
+foreach($card in @('AMD Radeon RX 6600','Radeon RX 6950 XT','RX 6800M','AMD Radeon RX 7800 XT','Radeon RX 7900 XTX','RX9070XT')){
+    $route=$state.Copy()
+    $route.SelectEngine($true,2,0x1002,$card)
+    if(!$route.Fsr4 -or !$route.Bridge($false) -or $route.Bridge($true) -or $route.Upscaler($false) -ne 'ffx_12' -or $route.Upscaler($true) -ne 'ffx'){throw "FSR 4 route $card"}
+    Assert-Config $route
+    $old=$route.Copy();$old.Fsr4=$false
+    if(!$old.RestartItems($route).Contains("FSR 版本") -or $old.Same($route)){throw "FSR version change"}
+    $route.ChooseSr(0)
+    if($route.Fsr4){throw 'FSR flag leaked'}
+}
+foreach($card in @('RX 580','Radeon RX 5700 XT','Radeon 780M','Radeon Pro W6800','RX 790','Radeon RX 600')){
+    if([Routes]::RadeonModel(0x1002,$card)){throw $card}
+}
+if([Routes]::RadeonModel(0x10de,"RX 7900")){throw 'Unexpected vendor'}
+'Passed RX 6000/7000/9000 automatic model routing, unsupported cards and FSR version round trips.'
