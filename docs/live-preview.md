@@ -1,6 +1,6 @@
-# 帧织 0.2.4-preview · 集成版
+# 帧织 0.2.5-preview · 集成版
 
-适用于 VaM 1.22 Windows 桌面版，需 BepInEx 5 x64。安装器已包含实时倍率和启动保护。先保存场景并退出游戏，备份游戏根目录的 OptiScaler.ini、dlssg_sm86.ini 及 BepInEx/config/local.vam.frameweave.cfg。选 5 检查 GitHub 并升级，选 6 跳过联网并使用本地安装包。首次离线安装需在 Cache 放入原版运行库。安装前会备份停用游戏目录下的 dxgi.dll，依赖该文件的滤镜也会停用。全新安装使用默认配置。请保留安装记录和旧版备份。
+适用于 VaM 1.22 Windows 桌面版，需 BepInEx 5 x64。安装器已包含实时倍率和启动保护。先保存场景并退出游戏，备份游戏根目录的 OptiScaler.ini、dlssg_sm86.ini 及 BepInEx/config/local.vam.frameweave.cfg。选 5 检查 GitHub 并升级，选 6 跳过联网并使用本地安装包。首次离线安装需在 Cache 放入原版运行库。下载较慢时可先选 7，回车使用第三方镜像 gh-proxy.com 或输入自己的 HTTPS 镜像前缀、HTTP 代理地址，再选择安装或更新。镜像不能替代 GitHub API 的版本查询。安装前会备份停用游戏目录下的 dxgi.dll，依赖该文件的滤镜也会停用。全新安装使用默认配置。请保留安装记录和旧版备份。
 
 ## AMD FSR 4 超分（实验）
 

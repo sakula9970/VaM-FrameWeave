@@ -3,7 +3,7 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 out=here.parent/'dist'
 out.mkdir(exist_ok=True)
-name='FrameWeave-0.2.4-preview-Win64'
+name='FrameWeave-0.2.5-preview-Win64'
 def hash256(b):return hashlib.sha256(b).hexdigest()
 src=(here/'Setup.cs').read_text(encoding='utf8')
 links=[]
@@ -13,8 +13,8 @@ for url,size,digest in re.findall(r'"([^"\n]+/releases/download/[^|]+)\|(\d+)\|(
 assert len(links)==4
 pic=(here/'Panel.png').read_bytes()
 guide=(here/'Guide.html').read_text(encoding='utf8').replace('{{PACKAGES}}',''.join(links)).replace('src="Panel.png"','src="data:image/png;base64,'+base64.b64encode(pic).decode()+'"')
-(out/'FrameWeave-0.2.4-preview-使用教程.html').write_text(guide,encoding='utf8')
-start="""帧织 FrameWeave v0.2.4 预览版 · Windows 64 位
+(out/'FrameWeave-0.2.5-preview-使用教程.html').write_text(guide,encoding='utf8')
+start="""帧织 FrameWeave v0.2.5 预览版 · Windows 64 位
 请先解压整个文件夹，打开“使用教程.html”查看图文教程和第三方组件说明。
 
 1. 先安装 BepInEx 5 x64，确认 VaM 1.22 能以桌面模式启动，再退出游戏。
@@ -25,6 +25,8 @@ start="""帧织 FrameWeave v0.2.4 预览版 · Windows 64 位
    4  卸载并恢复原有图形组件和配置
    5  检查 GitHub 更新并安装或升级，已安装用户保留配置
    6  离线安装或升级，只用本地文件。新装需准备运行库缓存。
+   7  可选镜像或 HTTP 代理。回车使用第三方 gh-proxy.com，或输入自己的地址，再选 5 更新或选 1、2、3 安装。
+镜像只负责传输文件，版本和更新包校验值仍由 GitHub API 提供。无法检查版本时使用当前安装包。
 已有 dxgi.dll 时会备份并停用，依赖它的滤镜也会暂停。请勿删除 PluginBackups。
 RX 6000 及更新显卡可以选通用版，在 F10 中选择 FSR 4 实验模式，保存重启。
 3. 首次联网获取并校验约 1.55 GB 运行库。离线模式请将上游原版 ZIP 放进 Setup.exe 旁的 Cache 文件夹。

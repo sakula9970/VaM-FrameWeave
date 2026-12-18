@@ -1,22 +1,22 @@
-# 帧织 FrameWeave · v0.2.4 预览版
+# 帧织 FrameWeave · v0.2.5 预览版
 
 为 VaM 1.22 桌面模式开发的中文图形插件。按 **F10** 切换面板，分别设置超分、帧生成、RCAS 锐化和神经渲染。插件会识别 DX11 / DX12，面板顶部显示当前渲染路径。
 
-**[更新说明](docs/release-v0.2.4-preview.md)**　安装器选项 5 支持检查 GitHub 更新并安装，遇到 dxgi.dll 会先备份并停用。已加入 Radeon RX 6000 及以上的 FSR 4 实验性超分、启动失败恢复、Win10 兼容处理和 DX11 实时切换 DLSS 插帧倍率。安装、暂停与恢复及限制见[预览版说明](docs/live-preview.md)。
+**[更新说明](docs/release-v0.2.5-preview.md)**　本版安装器新增选项 7，可使用下载镜像或指定 HTTP 代理。已加入 Radeon RX 6000 及以上的 FSR 4 实验性超分、启动失败恢复、Win10 兼容处理和 DX11 实时切换 DLSS 插帧倍率。安装、暂停与恢复及限制见[预览版说明](docs/live-preview.md)。
 
-**[下载 Windows x64 预览版](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.4-preview)**　·　[性能对照](docs/benchmarks.md)　·　[第三方组件](THIRD_PARTY.md)
+**[下载 Windows x64 预览版](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.5-preview)**　·　[性能对照](docs/benchmarks.md)　·　[第三方组件](THIRD_PARTY.md)
 
 ![帧织面板，示例为 DX11 桥接到 DX12](release/Panel.png)
 
 ## 安装
 
 1. 准备好 Windows 10/11 x64、.NET Framework 4.8、VaM 1.22 和 BepInEx 5 x64。用桌面模式启动一次，确认能正常运行，再保存场景并退出。
-2. 下载 Release 里的 **FrameWeave-0.2.4-preview-Win64.zip**。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.2.4-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
+2. 下载 Release 里的 **FrameWeave-0.2.5-preview-Win64.zip**。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.2.5-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
 3. 先备份 BepInEx、VaM_Data 下的 Plugins、游戏根目录的图形代理 DLL、OptiScaler 和 dlssg_sm86 文件夹及同名 INI。已有其他画质补丁时请先确认兼容性。
 4. 把 ZIP 解压到游戏目录外的可写目录，打开“使用教程.html”，阅读依赖说明。运行 `Setup.exe`，RTX 选择 1，通用 FSR 选择 2，需要 Radeon 实验组件才选 3。选中游戏目录下的 `VaM.exe`，核对路径后输入 Y。
 5. 首次安装需从 GitHub 下载约 1.55 GB 运行库，AMD 实验组件另需约 202 MB。离线安装可将[对应的原版 ZIP](THIRD_PARTY.md) 按原名放到安装器旁的 `Cache` 文件夹，安装器会逐包核对 SHA-256。
 
-**升级与离线安装**　已安装的用户可运行新版安装器，选 5 检查 GitHub 更新，或选 6 直接使用本地安装包升级。在线检查失败会自动转为离线模式。首次离线安装需要运行库缓存。部分环境下安装器可能无法写入游戏目录，出现访问被拒绝时请检查目录权限。
+**升级与离线安装**　已安装的用户可运行新版安装器，选 5 检查 GitHub 更新，或选 6 直接使用本地安装包升级。如需镜像，请下载本版 ZIP，运行新安装器，先选 7 再选 5。镜像仅用于下载公开文件。若无法访问 GitHub API，安装器会使用本地版本。首次离线安装需要运行库缓存。部分环境下安装器可能无法写入游戏目录，出现访问被拒绝时请检查目录权限。
 
 **卸载与恢复**　退出 VaM，重新运行同一版本的安装器，选择 4 并指定原来的 VaM.exe。请保留 `PluginBackups/FrameWeave/Installer220` 中的备份和记录。仅删除面板 DLL 会留下图形代理。
 

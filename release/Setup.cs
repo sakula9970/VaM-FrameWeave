@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Security.Cryptography;
 [assembly: AssemblyTitle("FrameWeave Setup")]
-[assembly: AssemblyVersion("0.2.4.0")]
-[assembly: AssemblyInformationalVersion("0.2.4-preview")]
+[assembly: AssemblyVersion("0.2.5.0")]
+[assembly: AssemblyInformationalVersion("0.2.5-preview")]
 partial class Setup {
     const string Plugin=@"BepInEx\plugins\FrameWeave";
     const string Native=@"VaM_Data\Plugins\WeaveDX.dll";
@@ -49,17 +49,64 @@ partial class Setup {
                 throw new IOException("请保存场景并完全退出所选 VaM 后重试。");
         }
     }
-    static void Download(string url,string dest,long length){
+    static string mirror;
+    static void ConfigureNetwork(string address){
+        if(String.IsNullOrWhiteSpace(address))return;
+        Uri uri;
+        if(!Uri.TryCreate(address.Trim(),UriKind.Absolute,out uri)||uri.UserInfo!=""||uri.Query!=""||uri.Fragment!=""||
+           (uri.Scheme!="https"&&uri.Scheme!="http"))
+            throw new IOException("请填 HTTPS 镜像前缀或 HTTP 代理地址。");
+        if(uri.Scheme=="http"){
+            if(uri.AbsolutePath!="/")throw new IOException("HTTP 代理只支持主机和端口。");
+            WebRequest.DefaultWebProxy=new WebProxy(uri,false);
+            Console.WriteLine("本次使用指定 HTTP 代理连接 GitHub。");
+        }else{
+            mirror=uri.AbsoluteUri.TrimEnd('/')+"/";
+            Console.WriteLine("文件优先从 "+uri.Host+" 获取，失败后尝试 GitHub。");
+        }
+    }
+    static void Download(string url,string dest,long length,string digest){
+        if(offline)throw new IOException("离线模式禁止联网。");
+        CheckLinks(dest);
+        if(File.Exists(dest)&&new FileInfo(dest).Length==length&&Hash(dest)==digest)return;
+        if(mirror!=null){
+            string part=dest+".mirror";
+            CheckLinks(part);
+            try{
+                DownloadFile(mirror+url,part,length,true);
+                if(Hash(part)!=digest){
+                    File.Move(part,part+".invalid-"+Guid.NewGuid().ToString("N"));
+                    throw new IOException("镜像文件 SHA-256 不符，已隔离");
+                }
+                if(File.Exists(dest))File.Replace(part,dest,null);
+                else File.Move(part,dest);
+                Console.WriteLine("镜像文件 SHA-256 校验通过。");
+                return;
+            }catch(Exception e){
+                if(!(e is IOException)&&!(e is WebException))throw;
+                Console.WriteLine("镜像下载失败，尝试 GitHub 原始链接。"+e.Message);
+            }
+        }
+        DownloadFile(url,dest,length,false);
+        if(Hash(dest)!=digest){
+            File.Move(dest,dest+".invalid-"+Guid.NewGuid().ToString("N"));
+            throw new IOException("文件 SHA-256 不符，已隔离，原安装未更改。");
+        }
+    }
+    static void DownloadFile(string url,string dest,long length,bool fromMirror){
         long done=File.Exists(dest)?new FileInfo(dest).Length:0;
         if(done>length)throw new IOException("请移走错误的临时文件 "+dest);
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         int failures=0;
+        var timer=Stopwatch.StartNew();
+        long start=done;
+        if(done>0)Console.WriteLine("继续下载，已完成 {0:N1} MB",done/1048576.0);
         while(done<length){
             long end=Math.Min(length-1,done+8388607);
             Console.Write("\r下载中 {0,3}%  ",done*100/length);
             try {
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="FrameWeave/0.2.4-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
+                req.UserAgent="FrameWeave/0.2.5-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
                 req.AddRange(done,end);
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     if(res.ResponseUri.Scheme!="https")throw new IOException("需要 HTTPS");
@@ -73,13 +120,19 @@ partial class Setup {
                             int n=src.Read(buf,0,(int)Math.Min(buf.Length,end+1-done));
                             if(n==0)throw new EndOfStreamException();
                             dst.Write(buf,0,n);done+=n;
+                            if(timer.ElapsedMilliseconds>=750){
+                                Console.Write("\r下载中 {0,3}%   {1:N1} / {2:N1} MB   {3:N0} KB/s    ",
+                                    done*100/length,done/1048576.0,length/1048576.0,
+                                    (done-start)/1024.0/timer.Elapsed.TotalSeconds);
+                                start=done;timer.Restart();
+                            }
                         }
                     }
                 }
                 failures=0;
             }catch(WebException ex){
-                if(++failures>=2||ex.Status==WebExceptionStatus.ProtocolError)
-                    throw new IOException("GitHub 文件下载失败，原安装未更改。可使用完整的本地安装包，选择 6 离线安装或升级。"+ex.Message,ex);
+                if(fromMirror||++failures>=2||ex.Status==WebExceptionStatus.ProtocolError)
+                    throw new IOException("文件下载失败，原安装未更改。可使用完整的本地安装包，选择 6 离线安装或升级。"+ex.Message,ex);
                 System.Threading.Thread.Sleep(1000);
             }
         }
@@ -93,7 +146,7 @@ partial class Setup {
         bool need=!File.Exists(f);
         if(need){
             if(offline)throw new IOException("缺少离线文件 "+f);
-            try{Download("https://github.com/"+meta[0],tmp,long.Parse(meta[1]));}
+            try{Download("https://github.com/"+meta[0],tmp,long.Parse(meta[1]),meta[2]);}
             catch(IOException ex){throw new IOException(ex.Message+"\n请将原版压缩包放入 "+f,ex);}
         }
         if(Hash(need?tmp:f)!=meta[2])throw new IOException("SHA-256 不符，请移走并重新下载 "+(need?tmp:f));
@@ -259,7 +312,11 @@ partial class Setup {
         bool ui=args.Length==0;
         try{
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("帧织  FrameWeave  v0.2.4 预览版   |   VaM 1.22   Windows x64");
+            Console.WriteLine("帧织  FrameWeave  v0.2.5 预览版   |   VaM 1.22   Windows x64");
+            if(args.Length>=2&&args[0]=="--network"){
+                ConfigureNetwork(args[1]);
+                args=args.Skip(2).ToArray();
+            }
             if(args.Length==1&&args[0]=="check"){
                 var found=CheckOnline();
                 Console.WriteLine("本地 "+LocalTag+"   GitHub "+found.tag_name+(Rank(found.tag_name)>Rank(LocalTag)?"   有可用更新":"   本地已是最新"));
@@ -268,8 +325,16 @@ partial class Setup {
             Release release=null;
             string root,mode;
             if(ui){
-                Console.WriteLine("\n1  安装 NVIDIA 版（DLSS 起步）\n2  安装通用版（FSR 起步）\n3  安装通用版和 AMD 实验组件\n4  卸载并恢复安装前的文件\n5  检查 GitHub 更新并一键安装或升级（保留设置）\n6  离线安装或升级（只用本地文件）\n0  退出");
+                Console.WriteLine("\n1  安装 NVIDIA 版（DLSS 起步）\n2  安装通用版（FSR 起步）\n3  安装通用版和 AMD 实验组件\n4  卸载并恢复安装前的文件\n5  检查 GitHub 更新并一键安装或升级（保留设置）\n6  离线安装或升级（只用本地文件）\n7  本次使用下载镜像或 HTTP 代理\n0  退出");
                 var n=Console.ReadLine();
+                if(n=="7"){
+                    Console.WriteLine("回车使用第三方 gh-proxy.com 下载公开文件，或输入 HTTPS 镜像前缀 / HTTP 代理地址。只对本次运行有效。");
+                    var input=Console.ReadLine();
+                    if(input==null)return 0;
+                    ConfigureNetwork(input.Trim()==""?"https://gh-proxy.com/":input);
+                    Console.WriteLine("请输入安装选项 1、2、3、5 或 6，输入 0 退出。");
+                    n=Console.ReadLine();
+                }
                 if(!new[]{"1","2","3","4","5","6"}.Contains(n))return 0;
                 mode=new[]{"","nvidia","general","amd","restore","update","offline"}[int.Parse(n)];
                 using(var dialog=new OpenFileDialog{Title="请选择游戏根目录下的 VaM.exe",Filter="VaM|VaM.exe"}){
@@ -289,8 +354,9 @@ partial class Setup {
                     Console.WriteLine("GitHub "+found.tag_name+"   本地安装包 "+LocalTag);
                     if(Rank(found.tag_name)>Rank(LocalTag))release=found;
                 }catch(Exception e){
-                    offline=true;
-                    Console.WriteLine("无法确认 GitHub 最新版本，已转为离线模式，仅使用本地安装包。"+e.Message);
+                    offline=mirror==null;
+                    Console.WriteLine((offline?"无法确认 GitHub 最新版本，已转为离线模式，仅使用本地安装包。":
+                        "无法确认 GitHub 最新版本，使用本地插件。仅从镜像获取有内置校验值的依赖。")+e.Message);
                 }
                 if(File.Exists(Join(root,Core[0]))){
                     Console.WriteLine("当前插件 "+AssemblyName.GetAssemblyName(Join(root,Core[0])).Version);

@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 partial class Setup {
     const string Repo="sakula9970/VaM-FrameWeave";
-    const string LocalTag="v0.2.4-preview";
+    const string LocalTag="v0.2.5-preview";
     public sealed class Asset {
         public string name {get;set;}
         public string digest {get;set;}
@@ -84,10 +84,10 @@ partial class Setup {
             return;
         }
         var asset=release.Package();
-        var dir=Join(Cache,"Updates/"+Guid.NewGuid().ToString("N"));
+        var dir=Join(Cache,"Updates/"+asset.digest.Substring(7));
         CheckLinks(dir);Directory.CreateDirectory(dir);
         string zip=Join(dir,asset.name);
-        Download("https://github.com/"+Repo+"/releases/download/"+release.tag_name+"/"+asset.name,zip,asset.size);
+        Download("https://github.com/"+Repo+"/releases/download/"+release.tag_name+"/"+asset.name,zip,asset.size,asset.digest.Substring(7));
         ExtractUpdate(zip,release,stage);
         File.WriteAllText(Join(stage,Receipt),Hash(Join(stage,"winmm.dll")));
     }

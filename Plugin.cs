@@ -6,9 +6,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.4.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.2.4-preview")]
-[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.4")]
+[assembly: System.Reflection.AssemblyVersion("0.2.5.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.2.5-preview")]
+[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.5")]
 public sealed partial class FrameWeave:BaseUnityPlugin
 {
     Font font;

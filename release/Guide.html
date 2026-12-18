@@ -1,9 +1,9 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>帧织 FrameWeave v0.2.4 预览版使用教程</title>
+<title>帧织 FrameWeave v0.2.5 预览版使用教程</title>
 <style>
 *{box-sizing:border-box}body{background:#f5f3ee;color:#272622;margin:0;font:16px/1.8 "Microsoft YaHei",sans-serif}main,header div{max-width:940px;margin:auto;padding:24px}header{background:#1d1c19;color:white}header small,header a{color:#ff9d47}h1{font-size:34px;margin:.2em 0}h2{margin:1.6em 0 .5em;border-bottom:1px solid #cac6bb;padding-bottom:5px}h3{font-size:18px}nav a{margin-right:18px}a{color:#864000}section,aside{padding:16px 22px;border-radius:12px;background:white;margin:14px 0}aside{border-left:4px solid #fa7911}img{display:block;width:100%;max-width:760px;margin:12px auto;border-radius:12px}figcaption{font-size:14px;color:#59564f;text-align:center}table{border-collapse:collapse;width:100%;background:white}td,th{padding:9px 12px;text-align:left;border-bottom:1px solid #e1ded6}th{background:#322f2a;color:white}td:first-child{font-weight:bold}code,kbd{background:#eae6dc;padding:3px 5px;border-radius:4px;overflow-wrap:anywhere}li{margin:7px 0}summary{cursor:pointer;color:#864000}p,li,td{overflow-wrap:anywhere}ol,ul{padding-left:1.4em}@media print{body{background:white}header,th,header a,header small{background:white;color:black}img{max-width:460px}table,section,img{break-inside:avoid}}
 </style></head>
-<body><header><div><small>FRAMEWEAVE　/　v0.2.4 预览版　 ·　WINDOWS x64</small>
+<body><header><div><small>FRAMEWEAVE　/　v0.2.5 预览版　 ·　WINDOWS x64</small>
 <h1>帧织 · 安装与使用教程</h1>
 <p>VaM 1.22 桌面模式　 ·　 DX11 / DX12　 ·　 F10 打开面板</p>
 <nav><a href="#install">开始安装</a><a href="#start">第一次设置</a><a href="#tune">画质与模型</a><a href="#help">排错</a><a href="#undo">卸载恢复</a><a href="#cache">离线安装</a></nav></div></header>
@@ -22,8 +22,11 @@
 <tr><td>3　AMD 实验</td><td>在通用版基础上增加 Radeon 神经渲染组件。普通 FSR 用户选 2 即可。尚未在 Radeon 上实测。</td></tr>
 <tr><td>4　卸载恢复</td><td>仅用于本安装器部署的版本。切换安装方案前先恢复。</td></tr>
 <tr><td>5　一键安装与更新</td><td>检查项目 GitHub Releases，包括预览版。自动选择本地与线上较新版本。新装时按 RTX 或通用版选择，已安装时只更新插件和后端并保留配置、运行库。希望安装额外 AMD 神经渲染组件时选 3。</td></tr>
-<tr><td>6　离线安装或升级</td><td>完全跳过联网。已完整安装的用户直接使用本地安装包升级，不用重新下载运行库。新装时请先将三个原版 ZIP 放到 <code>Setup.exe</code> 旁的 <code>Cache</code> 文件夹，详见<a href="#cache">离线安装</a>。</td></tr></table>
-<p>更新前会校验 GitHub 发布的 SHA-256，更新包必须含配套的 Payload/v1 文件。联网检查失败会自动转为离线模式。如能查到版本但下载超时，请获取新版完整安装包并选 6。已安装更新版本时禁止降级。升级前的核心文件保存在 <code>PluginBackups/FrameWeave/Updates</code>。手动安装过的用户如需回退，可退出游戏后从该目录按原路径恢复。</p>
+<tr><td>6　离线安装或升级</td><td>完全跳过联网。已完整安装的用户直接使用本地安装包升级，不用重新下载运行库。新装时请先将三个原版 ZIP 放到 <code>Setup.exe</code> 旁的 <code>Cache</code> 文件夹，详见<a href="#cache">离线安装</a>。</td></tr>
+<tr><td>7　镜像或 HTTP 代理</td><td>先选 7，回车使用第三方 <code>gh-proxy.com</code> 下载公开文件，或填写兼容的 HTTPS 镜像前缀或 HTTP 代理地址。再选 5 更新，或选 1、2、3 安装。设置仅在本次运行中有效。</td></tr></table>
+<p>镜像按“前缀 + 完整 GitHub 下载地址”工作。版本和更新包校验值仍从 GitHub API 获取，运行库校验值内置于安装器。镜像下载失败时自动尝试 GitHub 原始链接。网络中断后请保留 Cache，使用同一来源重试可续传。镜像速度受网络影响，部分运行库可能超时。</p>
+<p>若 GitHub API 无法访问，安装器不能确认最新版本。此时可使用当前安装包，或配置可连接 GitHub 的 HTTP 代理再检查。使用旧版安装器升级插件不会替换安装器本身，使用选项 7 请下载本版 ZIP。</p>
+<p>更新前会校验 GitHub 发布的 SHA-256，更新包必须含配套的 Payload/v1 文件。未使用镜像时，联网检查失败会自动转为离线模式。如能查到版本但下载超时，请获取新版完整安装包并选 6。已安装更新版本时禁止降级。升级前的核心文件保存在 <code>PluginBackups/FrameWeave/Updates</code>。手动安装过的用户如需回退，可退出游戏后从该目录按原路径恢复。</p>
 <p><b>dxgi.dll 冲突处理</b>　游戏目录已有 dxgi.dll 时，确认安装将把它移入备份目录。ReShade 等依赖它的效果会暂停。由本安装器管理的安装可用选项 4 恢复原文件。不会修改 Windows 系统目录。</p>
 <p>安装器将已有的 <code>BepInEx\plugins\VamDlssNr</code>、FrameWeave、同名运行库和配置移至备份区，接着安装默认配置。请勿叠加其他插帧或图形代理。其他位置的旧插件请自行停用。检测到未知的 winmm.dll、version.dll 或其他冲突文件时会停止，请勿直接覆盖。</p>
 <h2 id="start">02　先验证超分，再开帧生成</h2>
@@ -53,7 +56,7 @@
 <p>NVIDIA 路径适用于 RTX 30 / 40 / 50。建议先用“性能与模型 → 流畅 40%”、超分后处理、单次、模型 25。稳定后再试均衡 50%。独立神经渲染模型与主页 INT8 选项分开。保存重启，检查“已合成”。AMD 只映射部分参数，组件载入并不能证明效果。若掉帧明显，先关神经渲染。</p></section>
 <h2 id="help">04　常见问题</h2>
 <ul>
-<li><b>F10 没反应</b>　查看 <code>BepInEx\LogOutput.log</code> 中是否有 FrameWeave 0.2.4。检查快捷键冲突、桌面模式及旧版插件残留。快捷键保存在 <code>BepInEx\config\local.vam.frameweave.cfg</code>。</li>
+<li><b>F10 没反应</b>　查看 <code>BepInEx\LogOutput.log</code> 中是否有 FrameWeave 0.2.5。检查快捷键冲突、桌面模式及旧版插件残留。快捷键保存在 <code>BepInEx\config\local.vam.frameweave.cfg</code>。</li>
 <li><b>帧生成在启动后自动关闭</b>　若上次开启帧生成时启动中断，本次会在创建设备前停用插帧，并打开面板显示上次记录的阶段。强制结束加载中的游戏也可能触发。超分、锐化、倍率和预设保留。需要重试时，打开帧生成并保存，再启动游戏。请保留 OptiScaler.log 和游戏日志。</li>
 <li><b>Win10 兼容性</b>　DLSS 插帧在未手动指定时跳过 Agility SDK 自动升级。保留 [FSR] 下显式设置的 FsrAgilitySDKUpgrade。尚未在 Win10 的 RTX 3080 上验证。</li>
 <li><b>帧生成一直为 1</b>　确认引擎已加载，检查面板中的当前倍率，超分在工作，窗口在前台。检查显卡驱动和 Windows 硬件加速 GPU 调度设置。查阅 <code>OptiScaler.log</code> 与 <code>dlssg_sm86\logs</code>。</li>
