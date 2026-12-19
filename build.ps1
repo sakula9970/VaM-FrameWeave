@@ -7,6 +7,9 @@ $ErrorActionPreference='Stop'
 if(!(Test-Path -LiteralPath $Backend)){throw 'Build the integrated backend first. See backend/README.md.'}
 $Backend=(Resolve-Path -LiteralPath $Backend).Path
 $symbols=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Backend))
+foreach($name in 'FrameWeaveNativeInputV1','FrameWeaveNrSubmitV1','FrameWeaveNrApplyV1','FrameWeaveNrStatusV1'){
+    if(!$symbols.Contains($name)){throw "Rebuild the integrated backend. Missing $name"}
+}
 if(!$symbols.Contains('FrameWeaveFsrV1') -or !$symbols.Contains('FrameWeaveBootV1') -or !$symbols.Contains('FrameWeaveDlssgV1')){throw 'FrameWeave backend exports missing'}
 $root=(Resolve-Path -LiteralPath $VamRoot).Path
 $compiler="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"

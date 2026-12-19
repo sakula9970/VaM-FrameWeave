@@ -17,7 +17,7 @@ public sealed partial class FrameWeave
     const int Ink=0x151311,Paper=0xF5F1EB,Soft=0xBEB4A9,Dim=0x817A73,Accent=0xFF7612,
               Card=0x1E1B19,FieldBg=0x302B27,Track=0x0C0B0A,Green=0x86DFBB;
     RectTransform sheet,body;
-    Text metrics,apiLabel;
+    Text metrics,apiLabel,uiLabel;
     bool menu;
     static readonly int[] QualityCodes={3,0,1,2,4,5};
     int drawnQuality,drawnRate;
@@ -59,7 +59,7 @@ public sealed partial class FrameWeave
         t.horizontalOverflow=HorizontalWrapMode.Wrap;t.verticalOverflow=VerticalWrapMode.Truncate;
         t.color=ColorOf(color); t.text=s;return t;
     }
-    void Key(string id,string label,int x,int y,int w,int h,Action click,bool selected=false,bool enabled=true,int size=15){
+    Text Key(string id,string label,int x,int y,int w,int h,Action click,bool selected=false,bool enabled=true,int size=15){
         Image bg=Fill(body,id,x,y,w,h,!enabled?0x2D2D30:selected?Accent:FieldBg);
         if(enabled){
             Button b=bg.gameObject.AddComponent<Button>(); b.targetGraphic=bg;
@@ -68,7 +68,7 @@ public sealed partial class FrameWeave
             colors.pressedColor=new Color(.8f,.8f,.8f,1); colors.fadeDuration=.07f; b.colors=colors;
             b.onClick.AddListener(delegate {click();});
         }
-        Label(label,x+3,y,w-6,h,size,!enabled?Dim:selected?Ink:Paper,selected,true);
+        return Label(label,x+3,y,w-6,h,size,!enabled?Dim:selected?Ink:Paper,selected,true);
     }
     // Generate the two switch states at double resolution for high-DPI canvases.
     Sprite SwitchSprite(bool on){
@@ -160,6 +160,7 @@ public sealed partial class FrameWeave
             menu=false;
         }
         if(body!=null){body.gameObject.SetActive(false);Destroy(body.gameObject);}
+        uiLabel=null;
         body=Box(sheet,"Controls",0,0,W,H);
         sheet.gameObject.SetActive(true);Fit();
 
@@ -183,8 +184,10 @@ public sealed partial class FrameWeave
         Switch("ToggleSR",87,srOn.Value,ToggleSr);
         Label("画质模式",36,135,125,34,15,Soft);
         string[] levels={"超级性能","性能","均衡","质量","超高质量",draft.Sr==0?"DLAA":"原生 AA"};
-        Select("Quality",levels,Array.IndexOf(QualityCodes,quality.Value),170,135,539,
-            delegate(int i){quality.Value=QualityCodes[i];Persist();},true,1);
+        bool allowDetail=DetailAvailable&&draft.Sr==0&&(Independent||(draft.Adapter==0&&draft.Fg==0));
+        if(allowDetail)levels=new[]{"超级性能","性能","均衡","质量","超高质量","DLAA","原生细节"};
+        Select("Quality",levels,allowDetail&&quality.Value==5&&nativeDetail.Value?6:Array.IndexOf(QualityCodes,quality.Value),170,135,539,
+            delegate(int i){nativeDetail.Value=i==6;quality.Value=i==6?5:QualityCodes[i];Persist();},true,1);
         if(draft.Sr==1){
             Label("FSR 版本",36,182,130,34,15,Soft);
             Select("FsrVersion",new string[]{"FSR 3.1","FSR 4 · 实验"},draft.Fsr4?1:0,170,182,322,
@@ -200,6 +203,10 @@ public sealed partial class FrameWeave
             draft.Sr==2&&dx12?"XeSS 直接使用 DX12，首次启动需要构建着色器。":
             draft.Sr==2?"XeSS 通过 DX11 / DX12 共享纹理，首次启动需要构建着色器。":
             draft.Model==0?"自动模式下，超级性能用 L，性能用 M，其余用 K。":"手动模式保持所选画质的渲染比例，向 DLSS 请求指定模型。";
+        if(!srOn.Value&&Independent)
+            srHelp="超分已关。帧生成和 NVIDIA 神经渲染可单独开启，使用原生分辨率，不启用采样抖动。";
+        else if(allowDetail&&quality.Value==5&&nativeDetail.Value)
+            srHelp="原生分辨率保留发丝，沿用游戏 MSAA，暂停抖动和锐化。";
         Label(srHelp,36,224,675,28,14,Soft);
         Fill(body,"FG",18,276,710,146,Card);
         Label("帧生成",35,289,125,34,19,Paper,true);
@@ -212,7 +219,14 @@ public sealed partial class FrameWeave
         Select("Rate",new string[]{"2×","3×","4×"},limit?0:draft.Rate-2,469,335,240,Rate);
         Label(draft.Fg==1?"FSR 3 采用 2 倍插帧，生效后暂停 dlssg_sm86 和 INT8。":
             draft.Fg==2?"XeSS 插帧使用 Intel 后端，实际倍率取决于显卡与刷新率。":
-            "A  标准       B  画质优先       C  性能优先",36,376,674,32,14,Soft);
+            "A  标准       B  画质优先       C  性能优先",36,376,draft.Fg==0?416:674,32,14,Soft);
+        if(draft.Fg==0&&!dx12){
+            Label("实验",459,376,62,32,13,Soft,false,true);
+            uiLabel=Key("ToggleUI",UiSplitLabel(),523,376,186,32,delegate{Change(delegate{
+                uiSplit.Value=!uiSplit.Value;Persist();
+                notice=uiSplit.Value?"仅分离加载框和左下角菜单。使用 ReShade 时自动回退。":"已关闭 UI 分离。";
+            });},uiSplit.Value,DX.uiStatus!=null,14);
+        }
         Fill(body,"INT8",18,433,710,76,Card);
         bool allow=supported && draft.Sr==0 && draft.Fg!=1;
         Label("DLSS INT8 加速",36,441,180,28,17,Paper,true);
@@ -220,12 +234,12 @@ public sealed partial class FrameWeave
         string why=!supported?"当前显卡不支持，保留原生精度":draft.Sr!=0?"请先选择 DLSS 超分":draft.Fg==1?"FSR 插帧会停用 INT8 补丁":"实验选项，DX11 下效果需验证";
         Label(why,36,469,343,29,14,Soft);
         Key("INT8Menu",Int8Label(draft.Int8)+"    ▾",385,451,324,40,delegate{Change(delegate{menu=true;});},menu,allow||draft.Int8!=0);
-        string active="当前设置    "+SrLabel()+(session.Sr==0?" "+Routes.Models[session.Model]:"")+"   /   "+(session.EnableFg?Routes.Engines[session.Fg]+(session.Fg==0?" "+Routes.Frames[session.Preset]:"")+" "+session.Rate+"×":"插帧已关");
+        string active="当前设置    "+(!srOn.Value?"超分已关":NativeDetail?"原生细节":SrLabel())+(srOn.Value&&session.Sr==0&&!NativeDetail?" "+Routes.Models[session.Model]:"")+"   /   "+(session.EnableFg?Routes.Engines[session.Fg]+(session.Fg==0?" "+Routes.Frames[session.Preset]:"")+" "+session.Rate+"×":"插帧已关");
         runtimeLabel=Label(session.Adapter!=0?RuntimeText():active,24,515,318,30,14,Paper,true);
         metrics=Label("读取渲染计数…",335,515,390,30,13,Green);
         sampleAt=0;
         bool dirty=!draft.Same(saved),pending=!saved.Same(session);
-        Label(ApplyHint(dirty,session.LiveRate?"DLSS 插帧开关与倍率可实时切换，A/B/C 需重启。":session.Sr==0&&session.StartupOverride?"当前超分预设受启动配置限制，改动后需重启":session.LiveFgRoute?"当前后端只支持暂停和恢复，倍率与预设需重启。":"画质即时生效。首次开启帧生成需重启。"),
+        Label(ApplyHint(dirty,session.LiveRate?"DLSS 插帧开关与倍率可实时切换，A/B/C 需重启。":session.Sr==0&&session.StartupOverride?"当前超分预设受启动配置限制，改动后需重启":session.LiveFgRoute?"当前后端只支持暂停和恢复，倍率与预设需重启。":"启动游戏时未加载帧生成，开启后需保存并重启。"),
             24,550,435,43,14,dirty||pending||notice!=null?Accent:Soft);
         Key("Reload","重新读取",465,552,106,39,delegate{Change(Reload);});
         Key("Save","应用并保存",581,552,144,39,delegate{Change(Save);},true,CanApply());

@@ -40,13 +40,15 @@ public sealed partial class FrameWeave{
         bool dirty=!draft.Same(saved),pending=!saved.Same(session);
         runtimeLabel=Label(RuntimeText(),24,515,280,30,14,Paper,true);
         metrics=Label(Status(),306,515,412,30,14,Green);
-        Label(ApplyHint(dirty,tab==0?"锐化、抖动、曝光和缩放即时生效":draft.Adapter==0?"可先保存调校，启用请到「图像设置」":"神经渲染参数需保存后重启 VaM"),24,550,435,43,14,dirty||pending||notice!=null?Accent:Soft);
+        string hint=tab==0?"锐化、抖动、曝光和缩放即时生效":draft.Adapter==0?"可先保存调校，启用请到「图像设置」":
+            liveNr&&draft.Adapter==1?(tab==4?"本页参数保存后重启生效":"风格、皮肤和光影参数实时预览，重新读取可还原"):"神经渲染参数需保存后重启 VaM";
+        Label(ApplyHint(dirty,hint),24,550,435,43,14,dirty||pending||notice!=null?Accent:Soft);
         Key("Reload","重新读取",465,552,106,39,delegate{Change(Reload);});
         Key("Save","应用并保存",581,552,144,39,delegate{Change(Save);},true,CanApply());
     }
     void ImageOptions(){
         Label("RCAS 锐化",36,135,200,34,19,Paper,true);
-        Label("超分后处理    /    当前强度 "+power.Value*10+"%",230,135,375,34,14,Soft);
+        Label(NativeDetail?"原生细节模式下暂停锐化和采样抖动":(srOn.Value?"超分后处理":"原生画面")+"    /    当前强度 "+power.Value*10+"%",230,135,375,34,14,Soft);
         Switch("RCAS",134,rcas.Value,delegate{rcas.Value=!rcas.Value;Persist();});
         Label("强度",36,182,90,34,15,Soft);
         Select("Gain",new[]{"10","20","30","40","50","60","70","80","90","100"},power.Value-1,170,182,539,delegate(int i){power.Value=i+1;Persist();},true,2);
@@ -60,10 +62,10 @@ public sealed partial class FrameWeave{
         Key("Plus","+",669,233,40,34,delegate{Zoom(.125f);});
         Fill(body,"Line",36,286,673,1,FieldBg,false);
         Label("DLSS 5 神经渲染",36,300,270,35,19,Paper,true);
-        Label("第三方适配    /    需重启",442,300,267,35,14,Soft,false,true);
+        Label(liveNr&&draft.Adapter!=2?"NVIDIA 开关实时生效":"第三方适配    /    需重启",442,300,267,35,14,Soft,false,true);
         Select("Adapter",new[]{"关闭","NVIDIA · 实验性","AMD · 实验性"},draft.Adapter,70,350,639,delegate(int i){draft.Adapter=i;});
         Label(draft.Adapter==2?"Radeon 未实测。仅映射基础风格、整体强度、局部结构与颜色混合。":
-            "RTX 4070 SUPER 已测试超分后 40% 和 50% 单次处理。超分前曾出现设备丢失。",36,397,670,40,14,Accent);
+            Independent&&(!srOn.Value||NativeDetail)?"可在原生画面上单独运行 NVIDIA 神经渲染。建议采用 40% 或 50% 单次处理。":"建议超分后 40% 或 50% 单次处理。超分前曾出现设备丢失。",36,397,670,40,14,Accent);
         Key("GoStyle","调整风格    ›",36,448,202,38,delegate{Change(delegate{tab=1;});});
         Label("风格预设不会自动开启神经渲染或改动锐化。",263,448,441,38,14,Soft);
     }
@@ -94,7 +96,7 @@ public sealed partial class FrameWeave{
         Key(id+"More","+",604,y,33,33,delegate{Change(delegate{N[id]=Math.Min(f.Max,N[id]+1);});},false,enabled,18);
         if(enabled){
             var slider=hit.gameObject.AddComponent<WeaveSlider>();
-            slider.updateValue=delegate(float t){N[id]=lower+Mathf.RoundToInt(t*(f.Max-lower));refresh();};
+            slider.updateValue=delegate(float t){N[id]=lower+Mathf.RoundToInt(t*(f.Max-lower));refresh();PreviewNr();};
             slider.finish=delegate{Change(delegate{});};
         }
     }

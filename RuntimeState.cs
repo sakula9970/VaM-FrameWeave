@@ -120,14 +120,18 @@ public sealed partial class FrameWeave {
     long logPosition;
     string nrState="等待日志",fgState="待确认",partialLine="";
     string RuntimeText(){
-        if(session.Adapter==0)return "启动配置    神经渲染已关";
+        if(session.Adapter==0)return "神经渲染已关";
         if(session.Adapter==2)return amdLoaded?"AMD 组件已载入 · 效果未验证":"AMD 组件未载入";
-        return "神经渲染    "+nrState+"    /    "+session.Nr["WorkingScale"]+"%";
+        if(DX.nrStatus!=null){
+            int count=DX.nrStatus(0);
+            nrState=count>0?"已处理 "+count+" 帧":count<0?"处理失败":"等待处理";
+        }
+        return (NativeInput?"原生 NR    ":"神经渲染    ")+nrState+"    /    "+session.Nr["WorkingScale"]+"%";
     }
     // Only poll while the panel is visible. A model creation record alone
     // is not evidence that it reached the composition stage.
     void PollRuntime(){
-        if(!NvidiaNr && (!session.EnableFg||Dlssg))return;
+        if((!NvidiaNr||DX.nrStatus!=null) && (!session.EnableFg||Dlssg))return;
         try{
             using(var f=new FileStream(Path.Combine(Paths.GameRootPath,"OptiScaler.log"),FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
                 if(f.Length<logPosition){logPosition=0;partialLine="";nrState="等待日志";fgState="待确认";}

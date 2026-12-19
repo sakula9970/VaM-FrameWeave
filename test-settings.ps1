@@ -168,3 +168,44 @@ foreach($card in @('RX 580','Radeon RX 5700 XT','Radeon 780M','Radeon Pro W6800'
 }
 if([Routes]::RadeonModel(0x10de,"RX 7900")){throw 'Unexpected vendor'}
 'Passed RX 6000/7000/9000 automatic model routing, unsupported cards and FSR version round trips.'
+foreach($engine in 0..2){
+    $r=$state.Copy()
+    $r.ChooseSr($engine)
+    $next=$r.Copy()
+    $next.Adapter=1
+    $next.Nr.Apply(2)
+    $next.Nr['WorkingScale']=40
+    $next.Nr['RunBeforeSR']=1
+    $next.Nr['ShowSkinMask']=1
+    $next.Nr['WhitePointScale']=111
+    $next.Nr['MaxRatio']=250
+    $r.SetLiveNr(1,$r.Nr.WithLiveValues($next.Nr))
+    if(!$r.Bridge($false) -or $r.Nr.Look() -ne 2 -or $r.Nr['WorkingScale'] -ne 50 -or $r.Nr['RunBeforeSR'] -ne 0){throw 'Live NR boundaries'}
+    if($r.Nr['ShowSkinMask'] -ne 1 -or $r.Nr['WhitePointScale'] -ne 111 -or $r.Nr['MaxRatio'] -ne 250){throw 'Live NR colour'}
+    if(!$r.RestartItems($next)){throw 'NR workload missing restart hint'}
+    $next.Nr['WorkingScale']=50
+    $next.Nr['RunBeforeSR']=0
+    if($r.RestartItems($next) -or !$r.Same($next)){throw 'NR style should be live'}
+    $r.SetLiveNr(0,$r.Nr)
+    if($r.Bridge($false) -ne ($engine -eq 2)){throw 'NR retained bridge'}
+}
+'Passed NR live controls, startup-only workload and bridge routing.'
+
+foreach($engine in 0..2){
+    foreach($sr in $false,$true){
+        foreach($fg in $false,$true){
+            foreach($nr in 0,1){
+                $r=$state.Copy()
+                $r.ChooseFg($engine)
+                $r.EnableFg=$fg
+                $r.Adapter=$nr
+                $need=$fg -or ($nr -eq 1)
+                if($r.NeedsNativeInput($sr,$false,$false) -ne (!$sr -and $need)){throw "Independent FG=$fg NR=$nr SR=$sr engine=$engine"}
+                if($r.NeedsNativeInput($sr,$false,$true) -eq $sr){throw 'FG transition input'}
+                if($r.NeedsNativeInput($true,$true,$false) -ne $need){throw 'Native detail input'}
+                Assert-Config $r
+            }
+        }
+    }
+}
+'Passed independent SR, FG and NVIDIA NR combinations, native detail and transitions.'

@@ -5,6 +5,28 @@
 
 namespace FrameWeaveBoot
 {
+    // ReShade versions before the unwrapped-object API must see the game's
+    // DX11 swap chain, not the bridge's separate presentation surface.
+    inline bool NeedsReShadeOrder()
+    {
+        if (!tracked || State::Instance().activeFgInput != FGInput::Upscaler ||
+            State::Instance().activeFgOutput != FGOutput::DLSSG ||
+            Config::Instance()->LoadSpecialK.value_or_default() ||
+            Config::Instance()->DxgiFactoryWrapping.value_or_default())
+            return false;
+
+        if (wcsstr(GetCommandLineW(), L"-force-d3d12") != nullptr)
+            return false;
+
+        const auto root = Util::ExePath().parent_path();
+        if (GetFileAttributesW((root / L"dxgi.dll").c_str()) != INVALID_FILE_ATTRIBUTES)
+            return false;
+
+        version_t v {};
+        return Util::GetFileVersion((root / L"ReShade64.dll").wstring(), &v) &&
+               (v.major == 5 || (v.major == 6 && v.minor < 7));
+    }
+
     inline void StartVaM()
     {
         const auto exe = Util::ExePath();

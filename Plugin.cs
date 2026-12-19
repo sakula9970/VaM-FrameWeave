@@ -6,27 +6,38 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.5.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.2.5-preview")]
-[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.5")]
+[assembly: System.Reflection.AssemblyVersion("0.2.6.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.2.6-preview")]
+[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.6")]
 public sealed partial class FrameWeave:BaseUnityPlugin
 {
     Font font;
     RectTransform canvas;
     CanvasScaler scaler;
-    ConfigEntry<bool> srOn,rcas,jitter,exposure;
+    ConfigEntry<bool> srOn,rcas,jitter,exposure,uiSplit,nativeDetail;
+    internal bool UseUiSplit {get{return ready&&!dx12&&uiSplit.Value&&DX.uiStatus!=null&&Active&&
+        session.EnableFg&&session.Fg==0&&!waitingFg&&!fgUnknown;}}
+    string UiSplitLabel(){
+        if(!uiSplit.Value)return "UI 分离 · 关";
+        if(!UseUiSplit)return "UI 分离 · 待机";
+        int s=DX.uiStatus(0);
+        if(s==-1)return "ReShade · 已回退";
+        if(s<0)return "UI 分离 · 已回退";
+        return s==1?"UI 分离 · 已提交":"UI 分离 · 等待";
+    }
     ConfigEntry<int> quality,power;
     ConfigEntry<float> scale,px,py;
     ConfigEntry<KeyboardShortcut> hotkey;
     RouteStore store;
     Routes session,saved,draft;
-    bool supported,ready,advanced,opened,dx12;
+    bool supported,ready,advanced,opened,dx12,liveNr,nrRetry;
     string apiName;
     string ApiLabel(){
         if(!ready)return apiName+"  ·  后端未就绪";
+        if(!Active&&(!srOn.Value||NativeDetail))return apiName+"  ·  原生";
         if(!Active)return apiName+"  ·  已暂停";
         if(DX.fw_count(3)!=0)return apiName+"  ·  渲染回退";
-        if(srOn.Value&&session.Bridge(dx12))return "DX11  ·  桥接至 DX12";
+        if(NativeInput||((srOn.Value||session.LiveFgRoute)&&session.Bridge(dx12)))return "DX11  ·  桥接至 DX12";
         return apiName+"  ·  原生";
     }
     string gpu,notice,radeon;
@@ -39,15 +50,60 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     }
     float sampleAt,scan;
     WeaveCamera capture;
-    public bool Active {get{return ready&&(srOn.Value||rcas.Value)&&!UnityEngine.XR.XRSettings.enabled;}}
+    Camera monitor;
+    float cameraScan;
+    int previousMask;
+    CameraClearFlags previousClear;
+    // Some filters leave MonitorRig drawing only the UI and move the world
+    // to an earlier child camera. Keep the UI outside the upscaler.
+    static Camera WorldCamera(Camera parent,string child){
+        Transform t=parent.transform.Find(child);
+        if(!t)return null;
+        Camera c=t.GetComponent<Camera>();
+        return c&&c.isActiveAndEnabled&&c.targetTexture==null&&c.targetDisplay==parent.targetDisplay&&
+            c.depth<parent.depth&&c.cullingMask!=0&&(c.cullingMask&parent.cullingMask)==0?c:null;
+    }
+    void LateUpdate(){
+        if(!ready)return;
+        // Re-evaluate immediately when another plugin repurposes the main camera.
+        if(Time.unscaledTime<cameraScan&&!monitor&&!capture)return;
+        if(Time.unscaledTime<cameraScan&&monitor&&monitor.isActiveAndEnabled&&
+           monitor.cullingMask==previousMask&&monitor.clearFlags==previousClear&&
+           capture!=null&&capture.CameraActive)return;
+        cameraScan=Time.unscaledTime+.25f;
+        if(!monitor||!monitor.isActiveAndEnabled){
+            monitor=null;
+            foreach(var c in Camera.allCameras)if(c.name=="MonitorRig"&&c.isActiveAndEnabled){monitor=c;break;}
+        }
+        Camera target=monitor;
+        if(monitor){previousMask=monitor.cullingMask;previousClear=monitor.clearFlags;}
+        if(!dx12&&monitor&&(monitor.clearFlags==CameraClearFlags.Depth||monitor.clearFlags==CameraClearFlags.Nothing)){
+            target=WorldCamera(monitor,"Moyashi_PostProcessingCamera")??
+                   WorldCamera(monitor,"CopiedMainCamera")??monitor;
+        }
+        if(capture!=null&&target&&capture.CameraActive&&capture.gameObject==target.gameObject)return;
+        if(capture!=null){capture.Detach();capture=null;}
+        if(!target)return;
+        capture=target.GetComponent<WeaveCamera>()??target.gameObject.AddComponent<WeaveCamera>();
+        capture.Attach(this);
+        Report("Capture camera: "+target.name);
+    }
+    internal bool DetailAvailable {get{return ready&&!dx12&&session.Sr==0&&(Independent||(session.Adapter==0&&session.Fg==0));}}
+    internal bool NativeDetail {get{return DetailAvailable&&srOn.Value&&quality.Value==5&&nativeDetail.Value;}}
+    internal bool Independent {get{return !dx12&&DX.nativeInput!=IntPtr.Zero;}}
+    internal bool NativeInput {get{return Independent&&session.NeedsNativeInput(srOn.Value,NativeDetail,waitingFg||fgUnknown);}}
+    public bool Active {get{return ready&&!UnityEngine.XR.XRSettings.enabled&&
+        (NativeInput||(NativeDetail?!Independent&&Dlssg:srOn.Value||rcas.Value));}}
     public bool NvidiaNr {get{return session.Adapter==1;}}
     // Keep sampling after suspension so that a resume can be verified.
     public bool Dlssg {get{return (session.EnableFg && session.Fg==0)||session.LiveFgRoute;}}
-    public int Quality {get{return srOn.Value?quality.Value:-1;}}
+    // Code 5 only specifies equal input/output dimensions in the transport.
+    // The native input event selects a copy pass instead of an AA model.
+    public int Quality {get{return NativeInput?5:srOn.Value?quality.Value:-1;}}
     public bool Exposure {get{return exposure.Value;}}
-    public bool Jitter {get{return jitter.Value;}}
-    public int SelectedPreset {get{return session.Model==0?0:10+session.Model;}}
-    public float Strength {get{return rcas.Value?power.Value*.1f:0;}}
+    public bool Jitter {get{return srOn.Value&&!NativeDetail&&jitter.Value;}}
+    public int SelectedPreset {get{return NativeInput||session.Model==0?0:10+session.Model;}}
+    public float Strength {get{return !NativeDetail&&rcas.Value?power.Value*.1f:0;}}
     public void Report(string s){Logger.LogInfo(s);}
     DX.DlssgCommand bootGuard;
     float bootStarted;
@@ -99,6 +155,8 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             py=Config.Bind<float>("Panel","Y",36f,"Top position");
             hotkey=Config.Bind<KeyboardShortcut>("Panel","Shortcut",new KeyboardShortcut(KeyCode.F10),"Toggle FrameWeave");
             srOn=Config.Bind<bool>("Render","Enabled",true,"Super resolution");
+            nativeDetail=Config.Bind<bool>("Render","NativeDetail",false,"Use native resolution without temporal AA or sharpening at quality 5");
+            uiSplit=Config.Bind<bool>("Render","UIRecomposition",false,"Experimental DX11 DLSS-G loading panel and monitor menu separation");
             quality=Config.Bind<int>("Render","Quality",0,"NGX quality 0..5");
             jitter=Config.Bind<bool>("Render","Jitter",true,"Temporal sampling");
             exposure=Config.Bind<bool>("Render","AutoExposure",true,"Automatic exposure");
@@ -114,7 +172,6 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             apiName=dx12?"DX12":api==GraphicsDeviceType.Direct3D11?"DX11":api.ToString();
             store=new RouteStore(Paths.GameRootPath,dx12);
             ReadStartup(); saved=session.Copy(); draft=session.Copy();
-            if(session.EnableFg||session.Adapter!=0)srOn.Value=true;
             if(session.Adapter==2){
                 try{AmdAdapter.Start(Paths.GameRootPath,SystemInfo.graphicsDeviceVendorID,session.Nr);amdLoaded=true;}
                 catch(Exception ex){Logger.LogWarning(ex);notice="AMD 适配器加载失败，详见日志";}
@@ -128,10 +185,17 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             go.SetActive(false);
             if(!dx12&&api!=GraphicsDeviceType.Direct3D11)throw new NotSupportedException(apiName);
             DX.Start(Path.GetDirectoryName(Info.Location),Paths.GameRootPath,dx12);
+            if(!Independent&&!srOn.Value&&(session.EnableFg||session.Adapter==1)){
+                srOn.Value=true;
+                notice=dx12?"原生 DX12 暂不支持独立输入，本次启用超分":"请同步更新 winmm.dll，本次启用超分";
+            }
             session.DetectLiveRate(DX.dlssgCommand!=null);
+            liveNr=DX.nrSubmit!=null&&session.Adapter!=2&&!session.Fsr4&&
+                SystemInfo.graphicsDeviceVendorID==0x10de&&System.Text.RegularExpressions.Regex.IsMatch(gpu,@"RTX [345]0\d\d");
+            Report("NR live controls="+liveNr);
             ready=true;
             Report("DLSS-G live rate control="+session.LiveRate);
-            Report("Standalone "+apiName+(session.Bridge(dx12)?" bridge to DX12":" native")+" | "+gpu+" | SR "+Routes.Engines[session.Sr]+" | FG "+(session.EnableFg?Routes.Engines[session.Fg]:"off")+" | NR "+session.Adapter+" | RCAS "+Strength);
+            Report("Standalone "+ApiLabel()+" | "+gpu+" | SR "+(srOn.Value?Routes.Engines[session.Sr]:"off")+" | FG "+(session.EnableFg?Routes.Engines[session.Fg]:"off")+" | NR "+session.Adapter+" | RCAS "+Strength);
         }catch(Exception ex){Logger.LogError(ex);}
     }
     void Advanced(){advanced=!advanced;if(advanced)tab=0;menu=false;notice=null;Draw();}
@@ -147,6 +211,8 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(pending.Length!=0)
             return (dirty?(live?"可切换超分模型，":"应用后，"):"已保存，")+pending+"需重启";
         if(live)return dirty?"应用后切换 DLSS 超分模型，无需重启":"点击应用以切换已读取的模型";
+        if(dirty&&liveNr&&(draft.Adapter!=saved.Adapter||!draft.Nr.Same(saved.Nr)))
+            return draft.Adapter==1?"NR 实时预览中，点击应用并保存以保留下次设置":"神经渲染已关，点击应用并保存以保留下次设置";
         return dirty?"点击应用并保存":idle;
     }
     bool CanApply(){
@@ -158,13 +224,15 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     }
     void Save(){
         if(!CanApply())return;
-        if((draft.EnableFg||draft.Adapter!=0)&&!srOn.Value)throw new IOException("请先开启超分以提供渲染输入");
+        if(!Independent&&!srOn.Value&&(draft.EnableFg||draft.Adapter==1))throw new IOException("独立输入需要新版后端和桌面 DX11");
         if(draft.Fsr4&&radeon==null)throw new IOException("当前显卡请使用 FSR 3.1");
         if(draft.Adapter==1 && (SystemInfo.graphicsDeviceVendorID!=0x10de|| !System.Text.RegularExpressions.Regex.IsMatch(gpu,@"RTX [345]0\d\d")))
             throw new IOException("独立 INT8 模型需要 RTX 30 / 40 / 50");
         if(draft.Adapter==2 && SystemInfo.graphicsDeviceVendorID!=0x1002)
             throw new IOException("AMD 实验路径需要 Radeon 显卡，当前显卡不能应用");
         if(draft.Adapter==2)AmdAdapter.Check(Paths.GameRootPath,SystemInfo.graphicsDeviceVendorID);
+        PreviewNr();
+        if(nrRetry)throw new IOException("正在切换神经渲染，请稍后保存");
         if(!draft.Same(saved)){store.Save(draft,supported);saved=draft.Copy();}
         int previous=session.Model;
         session.ApplyLive(saved);
@@ -182,19 +250,34 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         catch(Exception e){Logger.LogWarning(e.Message);}
     }
     void Reload(){if(waitingFg)return;CheckSaved();saved=store.Read();draft=saved.Copy();notice="已重新读取磁盘配置";}
+    void PreviewNr(){
+        nrRetry=false;
+        if(!ready||!liveNr||draft.Adapter==2)return;
+        if(!Independent&&draft.Adapter==1&&!srOn.Value){notice="独立输入需要新版后端和桌面 DX11";return;}
+        if(draft.Adapter==session.Adapter&&draft.Nr.Same(session.Nr))return;
+        Neural values=session.Nr.WithLiveValues(draft.Nr);
+        if(draft.Adapter==session.Adapter&&values.Same(session.Nr))return;
+        if(draft.Adapter==1||NvidiaNr){
+            var packet=new DX.NrPacket(draft.Adapter,session.Sr,values);
+            int slot=DX.nrSubmit(ref packet,System.Runtime.InteropServices.Marshal.SizeOf(typeof(DX.NrPacket)));
+            if(slot<0){nrRetry=true;return;}
+            GL.IssuePluginEvent(DX.nrApply,slot);
+        }
+        session.SetLiveNr(draft.Adapter,values);
+    }
     void Change(Action change){
         notice=null;menu=false;
-        try{change();}catch(Exception ex){notice=ex.GetBaseException().Message;Logger.LogWarning(ex);}
+        try{change();PreviewNr();}catch(Exception ex){notice=ex.GetBaseException().Message;Logger.LogWarning(ex);}
         Draw();
     }
     void ToggleSr(){
-        if(srOn.Value && (waitingFg||fgUnknown||session.EnableFg||session.Adapter!=0||draft.EnableFg||draft.Adapter!=0)){
-            notice="请先关闭神经渲染和帧生成，并应用设置";return;
+        if(!Independent&&srOn.Value&&(waitingFg||fgUnknown||session.EnableFg||session.Adapter==1||draft.EnableFg||draft.Adapter==1)){
+            notice="独立输入需要新版后端和桌面 DX11";return;
         }
         srOn.Value=!srOn.Value;Persist();
     }
     void ToggleFg(){
-        if(!draft.EnableFg&&!srOn.Value){notice="请先开启超分以提供运动矢量";return;}
+        if(!Independent&&!draft.EnableFg&&!srOn.Value){notice="独立输入需要新版后端和桌面 DX11";return;}
         draft.EnableFg=!draft.EnableFg;
     }
     void Rate(int i){draft.Rate=draft.Fg==1?2:i+2;}
@@ -210,6 +293,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             }
         }
         if(ready&&waitingFg)CheckFg();
+        if(nrRetry){PreviewNr();if(!nrRetry&&opened)Draw();}
         if(hotkey.Value.IsDown()){
             showRecovery=false;
             if(opened)Close();else {opened=true;canvas.gameObject.SetActive(true);Draw();}
@@ -218,11 +302,6 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(ready&&Time.unscaledTime>scan){
             CheckSaved();
             scan=Time.unscaledTime+1;
-            if(capture==null||!capture.gameObject.activeInHierarchy){
-                foreach(var c in Camera.allCameras)if(c.name=="MonitorRig"&&c.enabled){
-                    capture=c.GetComponent<WeaveCamera>()??c.gameObject.AddComponent<WeaveCamera>();capture.owner=this;break;
-                }
-            }
         }
         if(!opened)return;
         if(!advanced&&(drawnQuality!=quality.Value||drawnRate!=draft.Rate||drawnSr!=srOn.Value||drawnFg!=draft.EnableFg))Draw();
@@ -230,6 +309,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(Time.unscaledTime<sampleAt)return;
         sampleAt=Time.unscaledTime+.5f;
         if(apiLabel!=null)apiLabel.text=ApiLabel();
+        if(uiLabel!=null)uiLabel.text=UiSplitLabel();
         PollRuntime();
         if(runtimeLabel!=null && (advanced||session.Adapter!=0))runtimeLabel.text=RuntimeText();
         if(metrics!=null)metrics.text=(session.Sr==1&&srOn.Value?FsrOutput()+"   ":"")+Status();
@@ -245,17 +325,21 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(!ready)return "后端加载失败，请检查 BepInEx 日志";
         int err=DX.fw_count(3);
         if(err!=0)return "渲染回退   0x"+err.ToString("X8");
+        if(NativeDetail&&!Active&&!Dlssg)return "原生细节   插帧已关";
         if(capture==null)return "等待 MonitorRig 桌面相机";
         if(UnityEngine.XR.XRSettings.enabled)return "VR 模式已暂停桌面渲染";
-        if(rcas.Value && DX.fw_count(4)!=0)return "锐化已暂停  0x"+DX.fw_count(4).ToString("X8");
-        if(session.EnableFg && !Dlssg)return "超分 "+DX.fw_count(0)+"   "+Routes.Engines[session.Fg]+" 插帧"+fgState+(rcas.Value?"   锐化 "+DX.fw_count(1):"");
-        if(Dlssg&&waitingFg)return "超分 "+DX.fw_count(0)+"   正在确认 "+fgRate+"×   "+fgGood+"/3";
-        if(Dlssg&&fgUnknown)return "超分 "+DX.fw_count(0)+"   插帧切换未确认";
-        if(Dlssg&&!session.EnableFg)return "超分 "+DX.fw_count(0)+"   插帧已暂停";
-        if(Dlssg&&!Foreground())return "超分 "+DX.fw_count(0)+"   窗口失焦，插帧可能暂停";
+        if(!NativeDetail&&rcas.Value && DX.fw_count(4)!=0)return "锐化已暂停  0x"+DX.fw_count(4).ToString("X8");
+        string input=NativeDetail?"原生细节":!srOn.Value?"原生画面":"超分";
+        string count=input+(Active&&Quality>=0?"   累计提交 "+DX.fw_count(0):"");
+        if(session.EnableFg && !Dlssg)return count+"   "+Routes.Engines[session.Fg]+" 插帧"+fgState+(!NativeDetail&&rcas.Value?"   锐化 "+DX.fw_count(1):"");
+        if(Dlssg&&waitingFg)return count+"   正在确认 "+fgRate+"×   "+fgGood+"/3";
+        if(Dlssg&&fgUnknown)return count+"   插帧切换未确认";
+        if(NativeDetail&&Dlssg&&!session.EnableFg)return "原生细节   插帧已暂停";
+        if(Dlssg&&!session.EnableFg)return count+"   插帧已暂停";
+        if(Dlssg&&!Foreground())return count+"   窗口失焦，插帧可能暂停";
         if(Dlssg && DX.fw_count(6)>=0)
-            return "超分 "+DX.fw_count(0)+"   "+(DX.fw_count(6)!=0?"插帧异常 "+DX.fw_count(6):"插帧采样 "+DX.fw_count(5)+" 帧")+(rcas.Value?"   锐化 "+DX.fw_count(1):"");
-        return (srOn.Value?"超分  "+DX.fw_count(0)+" 帧":"超分已关")+"     跳过  "+DX.fw_count(2)+"     RCAS  "+(rcas.Value?DX.fw_count(1)+" 帧":"关闭");
+            return count+"   "+(DX.fw_count(6)!=0?"插帧异常 "+DX.fw_count(6):"插帧采样 "+DX.fw_count(5)+" 帧")+(!NativeDetail&&rcas.Value?"   锐化 "+DX.fw_count(1):"");
+        return count+"     跳过  "+DX.fw_count(2)+"     RCAS  "+(rcas.Value?DX.fw_count(1)+" 帧":"关闭");
     }
     void OnApplicationQuit(){
         FinishStartup();

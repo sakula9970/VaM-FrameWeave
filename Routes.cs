@@ -34,6 +34,13 @@ public sealed class Routes
         return !dx12 && (EnableFg || LiveFgRoute || Adapter==1 || bridgeInput || Fsr4 || Sr==2);
     }
     bool bridgeInput;
+    public bool NeedsNativeInput(bool srEnabled,bool nativeDetail,bool fgTransition){
+        return (!srEnabled||nativeDetail)&&(EnableFg||Adapter==1||fgTransition);
+    }
+    public void SetLiveNr(int adapter,Neural values){
+        Adapter=adapter;Nr=values;
+        bridgeInput=Upscaler(false).EndsWith("_12",StringComparison.Ordinal);
+    }
     // With override off OptiScaler may replace all six NGX hints with a
     // driver preset. Override on + unset presets passes our hints through.
     public bool StartupOverride {get;private set;}

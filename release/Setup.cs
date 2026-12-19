@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Security.Cryptography;
 [assembly: AssemblyTitle("FrameWeave Setup")]
-[assembly: AssemblyVersion("0.2.5.0")]
-[assembly: AssemblyInformationalVersion("0.2.5-preview")]
+[assembly: AssemblyVersion("0.2.6.0")]
+[assembly: AssemblyInformationalVersion("0.2.6-preview")]
 partial class Setup {
     const string Plugin=@"BepInEx\plugins\FrameWeave";
     const string Native=@"VaM_Data\Plugins\WeaveDX.dll";
@@ -106,7 +106,7 @@ partial class Setup {
             Console.Write("\r下载中 {0,3}%  ",done*100/length);
             try {
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="FrameWeave/0.2.5-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
+                req.UserAgent="FrameWeave/0.2.6-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
                 req.AddRange(done,end);
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     if(res.ResponseUri.Scheme!="https")throw new IOException("需要 HTTPS");
@@ -312,7 +312,7 @@ partial class Setup {
         bool ui=args.Length==0;
         try{
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("帧织  FrameWeave  v0.2.5 预览版   |   VaM 1.22   Windows x64");
+            Console.WriteLine("帧织  FrameWeave  v0.2.6 预览版   |   VaM 1.22   Windows x64");
             if(args.Length>=2&&args[0]=="--network"){
                 ConfigureNetwork(args[1]);
                 args=args.Skip(2).ToArray();

@@ -80,6 +80,14 @@ public sealed class Neural
     public void Apply(int i){
         for(int k=0;k<lookKeys.Length;k++)this[lookKeys[k]]=looks[i][k];
     }
+    public Neural WithLiveValues(Neural next){
+        var n=Copy();
+        foreach(string key in lookKeys)n[key]=next[key];
+        n["ShowSkinMask"]=next["ShowSkinMask"];
+        n["WhitePointScale"]=next["WhitePointScale"];
+        n["MaxRatio"]=next["MaxRatio"];
+        return n;
+    }
     public int Look(){
         for(int i=0;i<looks.Length;i++){
             int k=0;

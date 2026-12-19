@@ -3,7 +3,7 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 out=here.parent/'dist'
 out.mkdir(exist_ok=True)
-name='FrameWeave-0.2.5-preview-Win64'
+name='FrameWeave-0.2.6-preview-Win64'
 def hash256(b):return hashlib.sha256(b).hexdigest()
 src=(here/'Setup.cs').read_text(encoding='utf8')
 links=[]
@@ -13,8 +13,8 @@ for url,size,digest in re.findall(r'"([^"\n]+/releases/download/[^|]+)\|(\d+)\|(
 assert len(links)==4
 pic=(here/'Panel.png').read_bytes()
 guide=(here/'Guide.html').read_text(encoding='utf8').replace('{{PACKAGES}}',''.join(links)).replace('src="Panel.png"','src="data:image/png;base64,'+base64.b64encode(pic).decode()+'"')
-(out/'FrameWeave-0.2.5-preview-使用教程.html').write_text(guide,encoding='utf8')
-start="""帧织 FrameWeave v0.2.5 预览版 · Windows 64 位
+(out/'FrameWeave-0.2.6-preview-使用教程.html').write_text(guide,encoding='utf8')
+start="""帧织 FrameWeave v0.2.6 预览版 · Windows 64 位
 请先解压整个文件夹，打开“使用教程.html”查看图文教程和第三方组件说明。
 
 1. 先安装 BepInEx 5 x64，确认 VaM 1.22 能以桌面模式启动，再退出游戏。
@@ -30,7 +30,7 @@ start="""帧织 FrameWeave v0.2.5 预览版 · Windows 64 位
 已有 dxgi.dll 时会备份并停用，依赖它的滤镜也会暂停。请勿删除 PluginBackups。
 RX 6000 及更新显卡可以选通用版，在 F10 中选择 FSR 4 实验模式，保存重启。
 3. 首次联网获取并校验约 1.55 GB 运行库。离线模式请将上游原版 ZIP 放进 Setup.exe 旁的 Cache 文件夹。
-4. 已内置实时倍率、启动恢复和 Win10 兼容处理。启动 VaM 后按 F10。首次超分默认关闭。先开启超分，再尝试帧生成，点击“应用并保存”，按面板提示重启游戏。
+4. 已内置实时倍率、启动恢复和 Win10 兼容处理。启动 VaM 后按 F10。首次超分默认关闭。桌面 DX11 下可单独开启帧生成或 NVIDIA 神经渲染，点击“应用并保存”，按面板提示重启游戏。
 
 安装前会备份同名文件及旧版 VamDlssNr。请保留 PluginBackups 下的安装记录。
 切勿把安装包直接放进 BepInEx 插件目录。请保留原始分发 ZIP，分享时不要包含 Cache、游戏文件或个人设置。
@@ -38,7 +38,7 @@ RX 6000 及更新显卡可以选通用版，在 F10 中选择 FSR 4 实验模式
 files={'先读我.txt':start.replace('\n','\r\n').encode('utf-8-sig'),'使用教程.html':guide.encode(),'Setup.exe':(here/'work/Setup.exe').read_bytes()}
 for pattern in ('backend/*.h','backend/*.py','backend/*.cpp','backend/*.md','*.cs','*.h','native.cpp',
                 'LICENSE','THIRD_PARTY.md','README.md','OptiScaler.ini','build.ps1','test-settings.ps1',
-                'release/Setup.cs','release/Updates.cs','release/VerifyUpdate.cs','release/package.py','release/Guide.html','release/Panel.png','docs/live-preview.md'):
+                'release/Setup.cs','release/Updates.cs','release/VerifyUpdate.cs','release/package.py','release/Guide.html','release/Panel.png','docs/live-preview.md','docs/release-v0.2.6-preview.md','docs/benchmarks.md'):
     for path in here.parent.glob(pattern):
         files['Source/'+path.relative_to(here.parent).as_posix()]=path.read_bytes()
 # Fixed update layout for installers that already have the v1 dependencies.

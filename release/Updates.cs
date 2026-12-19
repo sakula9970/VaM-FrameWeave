@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 partial class Setup {
     const string Repo="sakula9970/VaM-FrameWeave";
-    const string LocalTag="v0.2.5-preview";
+    const string LocalTag="v0.2.6-preview";
     public sealed class Asset {
         public string name {get;set;}
         public string digest {get;set;}
