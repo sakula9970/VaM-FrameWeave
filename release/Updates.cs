@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 partial class Setup {
     const string Repo="sakula9970/VaM-FrameWeave";
-    const string LocalTag="v0.2.6-preview";
+    const string LocalTag="v0.2.7-preview";
     public sealed class Asset {
         public string name {get;set;}
         public string digest {get;set;}
@@ -92,7 +92,7 @@ partial class Setup {
         File.WriteAllText(Join(stage,Receipt),Hash(Join(stage,"winmm.dll")));
     }
 
-    static void Upgrade(string root,Release release){
+    static void Upgrade(string root,Release release,RsPlan rs){
         if(!File.Exists(Join(root,"VaM.exe"))||!Directory.Exists(Join(root,"VaM_Data")))throw new IOException("请选择 VaM 目录");
         CheckGame(root);
         foreach(string rel in Core.Concat(new[]{"OptiScaler.ini","dlssg_sm86.ini","OptiScaler/amd_fidelityfx_upscaler_dx12.dll","OptiScaler/amd_fidelityfx_loader_dx12.dll"})){
@@ -104,17 +104,8 @@ partial class Setup {
         var target=Rank(release==null?LocalTag:release.tag_name);
         if(installed.Version.Major==0&&installed.Version>target)
             throw new IOException("已安装更高版本，取消降级。");
-        CheckProxies(root);
-        var record=Join(root,Store+"/active.txt");CheckLinks(record);
-        string run=null;
-        if(File.Exists(record)){
-            var token=File.ReadAllText(record);
-            if(!Regex.IsMatch(token,@"\A[0-9a-f]{32}-(AMD|STD)\z"))throw new IOException("安装记录异常");
-            run=Join(root,Store+"/"+token);CheckLinks(run);
-            CheckLinks(Join(run,"before.txt"));
-            if(!File.Exists(Join(run,"before.txt")))throw new IOException("缺少原始安装清单");
-        }
-        if(release==null&&!File.Exists(Join(root,"dxgi.dll"))&&Core.Select((rel,i)=>{
+        CheckProxies(root,rs);
+        if(release==null&&!rs.Changes&&Core.Select((rel,i)=>{
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(Resources[i]))
             using(var sha=System.Security.Cryptography.SHA256.Create())
                 return Hash(Join(root,rel))==BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
@@ -125,6 +116,7 @@ partial class Setup {
         CheckLinks(backup);
         var stage=Join(backup,"new");
         StageUpdate(release,stage);
+        rs.Prepare(root,stage,true);
         var undo=new Stack<Action>();
         CheckGame(root);
         try{
@@ -132,21 +124,12 @@ partial class Setup {
                 Transfer(root,backup,rel,undo);
                 Transfer(stage,root,rel,undo);
             }
-            if(File.Exists(Join(root,"dxgi.dll"))){
-                string index=run==null?null:Join(run,"before.txt");
-                if(index!=null&&!File.ReadAllLines(index).Contains("dxgi.dll")){
-                    string before=Join(run,"before");CheckLinks(Join(before,"dxgi.dll"));
-                    Transfer(root,before,"dxgi.dll",undo);
-                    string manifest=Join(backup,"manifest.txt");
-                    File.WriteAllLines(manifest,File.ReadAllLines(index).Concat(new[]{"dxgi.dll"}));
-                    File.Replace(manifest,index,null);
-                    Console.WriteLine("已备份 dxgi.dll 至 "+before);
-                }else Transfer(root,backup,"dxgi.dll",undo);
-            }
+            rs.Verify();
+            UpgradeRs(rs,root,stage,backup,undo);
         }catch{
             while(undo.Count>0)try{undo.Pop()();}catch(Exception e){Console.WriteLine("需手动恢复 "+e.Message);}
             throw;
         }
-        Console.WriteLine("更新完成，保留原有配置和运行库。备份位于 "+backup);
+        Console.WriteLine("更新完成，保留其他配置和运行库。备份位于 "+backup);
     }
 }

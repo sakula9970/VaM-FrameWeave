@@ -10,8 +10,8 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Security.Cryptography;
 [assembly: AssemblyTitle("FrameWeave Setup")]
-[assembly: AssemblyVersion("0.2.6.0")]
-[assembly: AssemblyInformationalVersion("0.2.6-preview")]
+[assembly: AssemblyVersion("0.2.7.0")]
+[assembly: AssemblyInformationalVersion("0.2.7-preview")]
 partial class Setup {
     const string Plugin=@"BepInEx\plugins\FrameWeave";
     const string Native=@"VaM_Data\Plugins\WeaveDX.dll";
@@ -19,7 +19,7 @@ partial class Setup {
     const string Amd=@"FrameWeaveRuntime\AMD";
     const string Old=@"BepInEx\plugins\VamDlssNr";
     const string Store=@"PluginBackups\FrameWeave\Installer220";
-    static readonly string[] Paths={Plugin,Native,Config,"OptiScaler","OptiScaler.ini","winmm.dll","version.dll","dlssg_sm86","dlssg_sm86.ini","nvngx_dlss.dll","nvngx_dlssg.dll",Old,Amd,"dxgi.dll"};
+    static readonly string[] Paths={Plugin,Native,Config,"OptiScaler","OptiScaler.ini","winmm.dll","version.dll","dlssg_sm86","dlssg_sm86.ini","nvngx_dlss.dll","nvngx_dlssg.dll",Old,Amd,"dxgi.dll","d3d11.dll"};
     static readonly string Home=AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Cache=Path.Combine(Home,"Cache");
     static readonly string[] Packages={
@@ -106,7 +106,7 @@ partial class Setup {
             Console.Write("\r下载中 {0,3}%  ",done*100/length);
             try {
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="FrameWeave/0.2.6-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
+                req.UserAgent="FrameWeave/0.2.7-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
                 req.AddRange(done,end);
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     if(res.ResponseUri.Scheme!="https")throw new IOException("需要 HTTPS");
@@ -216,7 +216,7 @@ partial class Setup {
             File.WriteAllText(sm,File.ReadAllText(sm).Replace("Enabled=1","Enabled=0"),new UTF8Encoding(false));
         }
         Write(stage,Config,new MemoryStream(Encoding.ASCII.GetBytes("[Render]\r\nEnabled = false\r\nQuality = 0\r\nJitter = true\r\nAutoExposure = true\r\n\r\n[RCAS]\r\nEnabled = false\r\n")));
-        foreach(var k in Paths)if(k!=Old && k!="dxgi.dll" && (k!=Amd||amd) && !Exists(Join(stage,k)))throw new IOException("缺少 "+k);
+        foreach(var k in Paths)if(k!=Old && !Proxies.Contains(k) && (k!=Amd||amd) && !Exists(Join(stage,k)))throw new IOException("缺少 "+k);
         foreach(var k in new[]{"OptiScaler/amd_fidelityfx_loader_dx12.dll","OptiScaler/amd_fidelityfx_upscaler_dx12.dll","OptiScaler/streamline/sl.interposer.dll","OptiScaler/streamline/sl.dlss_g.dll","OptiScaler/D3D12_OptiScaler/D3D12Core.dll","dlssg_sm86/backend/sm86_backend.dll"})
             if(!File.Exists(Join(stage,k)))throw new IOException(k);
     }
@@ -230,11 +230,11 @@ partial class Setup {
         if(!Exists(a))return;
         Move(a,b);rollback.Push(delegate{Move(b,a);});
     }
-    static void CheckProxies(string root){
+    static void CheckProxies(string root,RsPlan rs){
         foreach(var rel in new[]{"dxgi.dll","version.dll","winmm.dll"})CheckLinks(Join(root,rel));
         if(Directory.Exists(Join(root,"dxgi.dll")))throw new IOException("dxgi.dll 是目录，请先检查。");
             foreach(var name in new[]{"d3d11.dll","d3d12.dll"})
-                if(Exists(Join(root,name)))throw new IOException("请先检查其他图形代理 "+name);
+                if(Exists(Join(root,name))&&name!=rs.Proxy)throw new IOException("请先检查其他图形代理 "+name);
             foreach(var name in new[]{"version.dll","winmm.dll"}){
                 var path=Join(root,name);
                 if(!File.Exists(path))continue;
@@ -245,18 +245,21 @@ partial class Setup {
                     throw new IOException("未知代理文件，请先手动确认并备份 "+path);
             }
     }
-    static void Run(string root,bool remove,bool amd,bool fsr,Release release){
+    static void Run(string root,bool remove,bool amd,bool fsr,Release release,RsPlan rs){
         CheckGame(root);
         if(!File.Exists(Join(root,"VaM.exe"))||!Directory.Exists(Join(root,"VaM_Data")))throw new IOException("请选择包含 VaM.exe 的游戏目录。");
         var store=Join(root,Store);CheckLinks(store);
         string active=Join(store,"active.txt");
         CheckLinks(active);
         foreach(string k in Paths)CheckLinks(Join(root,k));
+        if(remove&&!File.Exists(active)&&File.Exists(Join(store,"ManualReShade/before.txt"))){
+            RestoreManualRs(root,Join(store,"ManualReShade"));return;
+        }
         if(remove!=File.Exists(active))throw new IOException(remove?"未找到本安装器的安装记录。":"已经安装过，请选 5 直接升级，切换方案请先卸载恢复。");
         if(!remove){
             if(!File.Exists(Join(root,@"BepInEx\core\BepInEx.dll")))throw new IOException("请先安装 BepInEx 5 x64。");
             if(Directory.Exists(Join(root,@"VaM_Data\Plugins\x86_64")))throw new IOException("检测到其他 Unity 原生插件目录 x86_64，请先检查兼容性。");
-            CheckProxies(root);
+            CheckProxies(root,rs);
         }
         string token=remove?File.ReadAllText(active):Guid.NewGuid().ToString("N")+(amd?"-AMD":"-STD");
         if(!System.Text.RegularExpressions.Regex.IsMatch(token,@"\A[0-9a-f]{32}-(AMD|STD)\z"))throw new IOException("记录异常");
@@ -266,14 +269,17 @@ partial class Setup {
         string index=Join(run,"before.txt");
         string[] originals;
         if(remove){
+            CheckLinks(index);
             originals=File.ReadAllLines(index);
+            if(originals.Any(k=>Proxies.Contains(k))&&Proxies.Any(k=>Exists(Join(root,k))))
+                throw new IOException("发现后来添加的图形代理，请先备份并移出后再恢复。");
             foreach(var k in originals)if(!keys.Contains(k)||!Exists(Join(before,k)))throw new IOException("备份不完整 "+k);
             if(Exists(Join(root,Old)))throw new IOException("请先移走后来安装的 VamDlssNr。");
         }else{
             if(offline)CheckCache(amd);
             if(Exists(stage))throw new IOException("临时目录已存在 "+stage);
             Directory.CreateDirectory(stage);
-            try{Stage(stage,amd,fsr,release);}
+            try{Stage(stage,amd,fsr,release);rs.Prepare(root,stage,false);}
             catch{Console.WriteLine("未替换游戏文件。临时文件位于 "+stage);throw;}
             originals=keys.Where(k=>Exists(Join(root,k))).ToArray();
             Directory.CreateDirectory(run);
@@ -284,12 +290,15 @@ partial class Setup {
         Console.WriteLine("备份目录 "+run);
         try{
             if(remove){
-                foreach(var k in keys)if(k!=Old&&(k!="dxgi.dll"||originals.Contains(k)))Transfer(root,Join(run,"removed"),k,undo);
+                RemoveRsCopy(root,run,Join(run,"removed"),undo);
+                foreach(var k in keys)if(k!=Old&&(!Proxies.Contains(k)||originals.Contains(k)))Transfer(root,Join(run,"removed"),k,undo);
                 foreach(var k in originals)Transfer(before,root,k,undo);
                 Move(active,Join(run,"restored.txt"));
             }else{
+                rs.Verify();
                 foreach(var k in originals)Transfer(root,before,k,undo);
-                foreach(var k in keys)if(k!=Old&&k!="dxgi.dll")Transfer(stage,root,k,undo);
+                rs.PlaceCopy(stage,root,run,undo);
+                foreach(var k in keys)if(k!=Old&&!Proxies.Contains(k))Transfer(stage,root,k,undo);
                 string tmp=Join(run,"pending.txt");
                 File.WriteAllText(tmp,token);
                 File.Move(tmp,active);
@@ -302,7 +311,7 @@ partial class Setup {
             while(undo.Count>0)try{undo.Pop()();}catch(Exception e){Console.WriteLine("需手动恢复 "+e.Message);}
             throw;
         }
-        Console.WriteLine(remove?"卸载完成，原有文件已恢复。":"安装完成。请用桌面模式启动游戏，按 F10 开启超分。");
+        Console.WriteLine(remove?"卸载完成，原有文件已恢复。":"安装完成。请用桌面模式启动游戏，按 F10 打开面板。");
     }
     static string BackendHash(){
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("FrameWeaveBackend.dll"))
@@ -312,20 +321,26 @@ partial class Setup {
         bool ui=args.Length==0;
         try{
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("帧织  FrameWeave  v0.2.6 预览版   |   VaM 1.22   Windows x64");
+            Console.WriteLine("帧织  FrameWeave  v0.2.7 预览版   |   VaM 1.22   Windows x64");
             if(args.Length>=2&&args[0]=="--network"){
                 ConfigureNetwork(args[1]);
                 args=args.Skip(2).ToArray();
+            }
+            string choice=null;
+            if(args.Length>=2&&args[0]=="--reshade"){
+                choice=args[1];args=args.Skip(2).ToArray();
+                if(!new[]{"keep","disable","cancel"}.Contains(choice))throw new IOException("使用 --reshade keep|disable|cancel");
             }
             if(args.Length==1&&args[0]=="check"){
                 var found=CheckOnline();
                 Console.WriteLine("本地 "+LocalTag+"   GitHub "+found.tag_name+(Rank(found.tag_name)>Rank(LocalTag)?"   有可用更新":"   本地已是最新"));
                 return 0;
             }
+            if(choice=="cancel"){Console.WriteLine("已取消，未改动游戏文件。");return 0;}
             Release release=null;
             string root,mode;
             if(ui){
-                Console.WriteLine("\n1  安装 NVIDIA 版（DLSS 起步）\n2  安装通用版（FSR 起步）\n3  安装通用版和 AMD 实验组件\n4  卸载并恢复安装前的文件\n5  检查 GitHub 更新并一键安装或升级（保留设置）\n6  离线安装或升级（只用本地文件）\n7  本次使用下载镜像或 HTTP 代理\n0  退出");
+                Console.WriteLine("\n1  安装 NVIDIA 版（DLSS 起步）\n2  安装通用版（FSR 起步）\n3  安装通用版和 AMD 实验组件\n4  卸载并恢复安装前的文件\n5  检查 GitHub 更新并一键安装或升级（保留设置）\n6  离线安装或升级（只用本地文件）\n7  本次使用下载镜像或 HTTP 代理\n8  仅检测 ReShade（不安装）\n0  退出");
                 var n=Console.ReadLine();
                 if(n=="7"){
                     Console.WriteLine("回车使用第三方 gh-proxy.com 下载公开文件，或输入 HTTPS 镜像前缀 / HTTP 代理地址。只对本次运行有效。");
@@ -335,18 +350,24 @@ partial class Setup {
                     Console.WriteLine("请输入安装选项 1、2、3、5 或 6，输入 0 退出。");
                     n=Console.ReadLine();
                 }
-                if(!new[]{"1","2","3","4","5","6"}.Contains(n))return 0;
-                mode=new[]{"","nvidia","general","amd","restore","update","offline"}[int.Parse(n)];
+                if(!new[]{"1","2","3","4","5","6","8"}.Contains(n))return 0;
+                mode=new[]{"","nvidia","general","amd","restore","update","offline","","scan"}[int.Parse(n)];
                 using(var dialog=new OpenFileDialog{Title="请选择游戏根目录下的 VaM.exe",Filter="VaM|VaM.exe"}){
                     if(dialog.ShowDialog()!=DialogResult.OK)return 0;
                     root=Path.GetDirectoryName(dialog.FileName);
                 }
             }else{
-                if(args.Length!=2||!new[]{"nvidia","general","amd","restore","upgrade","update","offline"}.Contains(args[0]))
-                    throw new Exception("Setup.exe check | nvidia|general|amd|restore|upgrade|update|offline <VaM folder>");
+                if(args.Length!=2||!new[]{"nvidia","general","amd","restore","upgrade","update","offline","scan"}.Contains(args[0]))
+                    throw new Exception("Setup.exe [--reshade keep|disable|cancel] check | scan|nvidia|general|amd|restore|upgrade|update|offline <VaM folder>");
                 mode=args[0];root=Path.GetFullPath(args[1]);
             }
             Console.WriteLine(root);
+            if(mode=="scan"){
+                if(!File.Exists(Join(root,"VaM.exe")))throw new IOException("请选择 VaM.exe 所在目录。");
+                Console.WriteLine("只读检测，不修改任何文件。");
+                RsPlan.Detect(root,File.Exists(Join(root,RsIni)),false,"scan");
+                return 0;
+            }
             offline=mode=="offline";
             if(mode=="update"||offline){
                 if(!offline)try{
@@ -373,16 +394,23 @@ partial class Setup {
                 }
                 Console.WriteLine("目标 "+(release==null?LocalTag:release.tag_name)+"   "+(mode=="upgrade"?"升级或修复现有插件":mode=="general"?"通用版":"NVIDIA 版"));
             }
-            if(mode!="restore"&&File.Exists(Join(root,"dxgi.dll")))
-                Console.WriteLine("发现游戏目录的 dxgi.dll，将备份并停用，依赖它的 ReShade 等滤镜也会停用。");
+            RsPlan rs=null;
+            if(mode!="restore"){
+                if(!File.Exists(Join(root,"VaM.exe"))||!Directory.Exists(Join(root,"VaM_Data")))throw new IOException("请选择 VaM 目录。");
+                CheckGame(root);
+                rs=RsPlan.Detect(root,mode=="upgrade",ui,choice);
+                if(rs==null)return 0;
+                CheckProxies(root,rs);
+            }else if(!File.Exists(Join(root,Store+"/active.txt"))&&File.Exists(Join(root,Store+"/ManualReShade/before.txt")))
+                Console.WriteLine("检测到手动安装。仅恢复 ReShade 原加载方式，不卸载 FrameWeave。");
             if(ui){
                 if(mode=="upgrade")Console.WriteLine("更新插件和图形后端，保留现有配置及配套运行库。");
                 else if(mode!="restore")Console.WriteLine("将备份并替换图形组件和配置，停用 VamDlssNr。"+(offline?"从 Cache 读取运行库。":"运行库下载约 1.55 GB，AMD 另加 202 MB。"));
                 Console.Write("确认继续请输入 Y 并回车  ");
                 if(!String.Equals(Console.ReadLine(),"y",StringComparison.OrdinalIgnoreCase))return 0;
             }
-            if(mode=="upgrade")Upgrade(root,release);
-            else Run(root,mode=="restore",mode=="amd",mode!="nvidia",release);
+            if(mode=="upgrade")Upgrade(root,release,rs);
+            else Run(root,mode=="restore",mode=="amd",mode!="nvidia",release,rs);
             return 0;
         }catch(Exception e){Console.WriteLine("操作失败  "+e.Message);return 1;}
         finally{if(ui){Console.Write("按回车关闭。");Console.ReadLine();}}

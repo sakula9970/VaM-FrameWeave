@@ -9,7 +9,7 @@ partial class Setup {
         long size=new FileInfo(path).Length;
         string hash=Hash(path);
         string release="{\"tag_name\":\""+LocalTag+"\",\"draft\":false,\"assets\":[{\"name\":\""+name+"\",\"digest\":\"sha256:"+hash+"\",\"size\":"+size+"}]}";
-        string json="["+release.Replace("0.2.6","0.2.9").Replace("false","true")+","+release.Replace("0.2.6","0.2.4")+","+release.Replace("0.2.6","0.2.7").Replace("sha256","none")+","+release+"]";
+        string json="["+release.Replace("0.2.7","0.2.9").Replace("false","true")+","+release.Replace("0.2.7","0.2.4")+","+release.Replace("0.2.7","0.2.8").Replace("sha256","none")+","+release+"]";
         var picked=Latest(json);
         if(picked.tag_name!=LocalTag||Rank("v0.2.10-beta")<=Rank("v0.2.9")||Rank("v0.2.4")<=Rank("v0.2.4-preview"))throw new Exception("ranking");
         string folder=Path.Combine(Path.GetFullPath(".build"),"verify-"+Guid.NewGuid().ToString("N"));

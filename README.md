@@ -1,17 +1,17 @@
-# 帧织 FrameWeave · v0.2.6 预览版
+# 帧织 FrameWeave · v0.2.7 预览版
 
 为 VaM 1.22 桌面模式开发的中文图形插件。按 **F10** 切换面板，分别设置超分、帧生成、RCAS 锐化和神经渲染。插件会识别 DX11 / DX12，面板顶部显示当前渲染路径。
 
-**[更新说明](docs/release-v0.2.6-preview.md)**　桌面 DX11 下可单独使用帧生成或 NVIDIA 神经渲染。新增原生细节、NR 实时调校和实验性 UI 分离，改进相机后处理与 ReShade 兼容性。详见[预览版说明](docs/live-preview.md)。
+**[更新说明](docs/release-v0.2.7-preview.md)**　安装器新增 ReShade 识别、保留及恢复。已有插件可下载新版安装器选 6，选 8 可只读检查。旧版在线更新不会替换 Setup.exe。
 
-**[下载 Windows x64 预览版](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.6-preview)**　·　[性能对照](docs/benchmarks.md)　·　[第三方组件](THIRD_PARTY.md)
+**[下载 Windows x64 预览版](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.7-preview)**　·　[性能对照](docs/benchmarks.md)　·　[第三方组件](THIRD_PARTY.md)
 
 ![帧织面板，示例为 DX11 桥接到 DX12](release/Panel.png)
 
 ## 安装
 
 1. 准备好 Windows 10/11 x64、.NET Framework 4.8、VaM 1.22 和 BepInEx 5 x64。用桌面模式启动一次，确认能正常运行，再保存场景并退出。
-2. 下载 Release 里的 **FrameWeave-0.2.6-preview-Win64.zip**。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.2.6-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
+2. 下载 Release 里的 **FrameWeave-0.2.7-preview-Win64.zip**。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.2.7-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
 3. 先备份 BepInEx、VaM_Data 下的 Plugins、游戏根目录的图形代理 DLL、OptiScaler 和 dlssg_sm86 文件夹及同名 INI。已有其他画质补丁时请先确认兼容性。
 4. 把 ZIP 解压到游戏目录外的可写目录，打开“使用教程.html”，阅读依赖说明。运行 `Setup.exe`，RTX 选择 1，通用 FSR 选择 2，需要 Radeon 实验组件才选 3。选中游戏目录下的 `VaM.exe`，核对路径后输入 Y。
 5. 首次安装需从 GitHub 下载约 1.55 GB 运行库，AMD 实验组件另需约 202 MB。离线安装可将[对应的原版 ZIP](THIRD_PARTY.md) 按原名放到安装器旁的 `Cache` 文件夹，安装器会逐包核对 SHA-256。
@@ -40,7 +40,7 @@ DX11 开启帧生成时会自动桥接至 DX12。DX12 使用原生后端。建�
 
 ## 兼容性与反馈
 
-**ReShade**　桌面 DX11 建议先备份原 DLL、预设、着色器和扩展。确认是 64 位 ReShade 后，将副本以 `ReShade64.dll` 放在 VaM.exe 旁。安装完成后在 OptiScaler.ini 的 [Plugins] 下设置 `LoadReShade=true` 并重启，避免同时通过 dxgi.dll 或 d3d11.dll 加载。使用 ReShade 时实验性 UI 分离会自动回退。外部扩展请使用匹配的完整 Add-on 版。深度效果和汉化版请单独验证。详见[兼容说明](backend/README.md)。
+**ReShade**　桌面 DX11 安装或升级时，检测到可信的 ReShade 可选 1，通过 OptiScaler 加载原 DLL 的副本。选 2 停用或选 0 取消。请备份原文件并保留安装记录。选 4 恢复原加载方式。使用 ReShade 时实验性 UI 分离会回退。第三方扩展、深度滤镜和汉化版请单独验证。详见[兼容说明](backend/README.md)。
 
 RTX 4070 SUPER 已验证 DLSS B/C 的 2×、3×、4×。RTX 40 多帧依赖第三方补丁。FSR、XeSS 的实际显示倍率及 AMD 神经渲染仍需更多设备验证。DX11 首次启用超分时曾在场景加载前出现一次颜色与深度尺寸不一致的提示。测试用的 DX12 发丝修复不包含在本项目中。
 
@@ -55,6 +55,12 @@ RTX 4070 SUPER 已验证 DLSS B/C 的 2×、3×、4×。RTX 40 多帧依赖第�
 ```
 
 构建结果在 `dist/`。如已安装配套的 dlssg_sm86 配置，可运行 `.\test-settings.ps1 -VamRoot 'D:\Games\VaM'` 检查配置读写与图形接口选择。不同编译环境生成的文件哈希可能不同。
+
+### 安装器检查
+
+命令行可用 `Setup.exe scan <VaM目录>` 只读检测。无人值守安装遇到现有 ReShade 代理时，请显式指定 `--reshade keep` 或 `--reshade disable`，例如 `Setup.exe --reshade keep offline <VaM目录>`。仅保留可信的 DLL。版本表在 release/ReShadeVersions.txt，按 ReShade 官网各版安装包内的 ReShade64.dll 计算 SHA-256。未匹配的文件仅参考 64 位 DLL 类型和版本资源，不能据此验证文件来源。
+
+可在构建后运行 `python release/test_reshade.py <官方DLL测试目录> <Cache目录> <v0.2.6安装包ZIP>`。测试使用本地原版运行库和官方 5.9.1.dll、6.9.0_Addon.dll 等样本，Cache 与构建目录需位于同一卷。请预留约 20 GB 测试空间。测试目录自动创建并清理。
 
 ## 来源与许可
 

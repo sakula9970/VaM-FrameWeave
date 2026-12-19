@@ -26,7 +26,7 @@ try {
     if($LASTEXITCODE){throw 'C# compilation failed'}
     & $Zig c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -o "$out\WeaveDX.dll" native.cpp -ld3d11
     if($LASTEXITCODE){throw 'C++ compilation failed'}
-    & $compiler /nologo /codepage:65001 /platform:x64 /optimize+ /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Management.dll "/resource:$Backend,FrameWeaveBackend.dll" "/resource:$out\FrameWeave.dll,FrameWeave.dll" "/resource:$out\WeaveDX.dll,WeaveDX.dll" /resource:OptiScaler.ini,OptiScaler.ini "/out:$setup\Setup.exe" release\Setup.cs release\Updates.cs
+    & $compiler /nologo /codepage:65001 /platform:x64 /optimize+ /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Management.dll "/resource:$Backend,FrameWeaveBackend.dll" "/resource:$out\FrameWeave.dll,FrameWeave.dll" "/resource:$out\WeaveDX.dll,WeaveDX.dll" /resource:OptiScaler.ini,OptiScaler.ini "/out:$setup\Setup.exe" /resource:release\ReShadeVersions.txt,ReShadeVersions.txt release\Setup.cs release\Updates.cs release\ReShade.cs
     if($LASTEXITCODE){throw 'Setup compilation failed'}
     python release\package.py "$Backend"
     if($LASTEXITCODE){throw 'Packaging failed'}
