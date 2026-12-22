@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 partial class Setup {
     const string Repo="sakula9970/VaM-FrameWeave";
-    const string LocalTag="v0.2.7-preview";
+    const string LocalTag="v0.2.8-preview";
     public sealed class Asset {
         public string name {get;set;}
         public string digest {get;set;}
@@ -115,10 +115,12 @@ partial class Setup {
         var backup=Join(root,"PluginBackups/FrameWeave/Updates/"+Guid.NewGuid().ToString("N"));
         CheckLinks(backup);
         var stage=Join(backup,"new");
+        Preflight(root,Core.Concat(new[]{Receipt}).Concat(rs.Changes?new[]{RsIni,RsDll,"dxgi.dll","d3d11.dll"}:new string[0]),
+            rs.CopySize+(release==null?48L<<20:4*release.Package().size),release==null?0:release.Package().size);
         StageUpdate(release,stage);
         rs.Prepare(root,stage,true);
-        var undo=new Stack<Action>();
         CheckGame(root);
+        var undo=new Transaction(root);
         try{
             foreach(var rel in Core.Concat(new[]{Receipt})){
                 Transfer(root,backup,rel,undo);
@@ -126,8 +128,9 @@ partial class Setup {
             }
             rs.Verify();
             UpgradeRs(rs,root,stage,backup,undo);
+            undo.Commit();
         }catch{
-            while(undo.Count>0)try{undo.Pop()();}catch(Exception e){Console.WriteLine("需手动恢复 "+e.Message);}
+            undo.OnFailure();
             throw;
         }
         Console.WriteLine("更新完成，保留其他配置和运行库。备份位于 "+backup);

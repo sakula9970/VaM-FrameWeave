@@ -6,9 +6,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.7.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.2.7-preview")]
-[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.7")]
+[assembly: System.Reflection.AssemblyVersion("0.2.8.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.2.8-preview")]
+[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.8")]
 public sealed partial class FrameWeave:BaseUnityPlugin
 {
     Font font;
@@ -50,43 +50,94 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     }
     float sampleAt,scan;
     WeaveCamera capture;
-    Camera monitor;
-    float cameraScan;
-    int previousMask;
+    Camera manualCamera,outputCamera;
+    Camera[] cameraBuffer=new Camera[8];
+    readonly System.Collections.Generic.List<Camera> views=new System.Collections.Generic.List<Camera>();
+    int previousCameraCount=-1,previousMask;
     CameraClearFlags previousClear;
-    // Some filters leave MonitorRig drawing only the UI and move the world
-    // to an earlier child camera. Keep the UI outside the upscaler.
-    static Camera WorldCamera(Camera parent,string child){
-        Transform t=parent.transform.Find(child);
-        if(!t)return null;
-        Camera c=t.GetComponent<Camera>();
-        return c&&c.isActiveAndEnabled&&c.targetTexture==null&&c.targetDisplay==parent.targetDisplay&&
-            c.depth<parent.depth&&c.cullingMask!=0&&(c.cullingMask&parent.cullingMask)==0?c:null;
+    float cameraScan;
+    bool cameraRefresh=true;
+    bool DesktopView(Camera c){
+        return c&&c.isActiveAndEnabled&&c.cameraType==CameraType.Game&&!c.stereoEnabled&&
+            c.targetDisplay==0&&(!c.targetTexture||(capture&&capture.Redirects(c)))&&c.cullingMask!=0&&c.rect==new Rect(0,0,1,1);
+    }
+    bool WorldView(Camera c){
+        if(!DesktopView(c))return false;
+        string n=c.name;
+        if(n=="MiniCamera"||n=="ScreenUICamera"||n=="ScreenCameraClear"||
+           n.IndexOf("Preview",StringComparison.OrdinalIgnoreCase)>=0||
+           n.IndexOf("Mirror",StringComparison.OrdinalIgnoreCase)>=0||
+           n.IndexOf("Reflection",StringComparison.OrdinalIgnoreCase)>=0)return false;
+        if(n=="MonitorRig"||n=="MainWindowCamera")return true;
+        // Only opaque, full-screen game cameras can replace the desktop view.
+        return !c.orthographic&&(c.cullingMask&1)!=0&&
+            (c.clearFlags==CameraClearFlags.Color||c.clearFlags==CameraClearFlags.Skybox);
+    }
+    Camera FilterSource(Camera parent){
+        if(parent.clearFlags!=CameraClearFlags.Depth&&parent.clearFlags!=CameraClearFlags.Nothing)return parent;
+        Camera best=null;
+        var t=parent.transform;
+        for(int i=0;i<t.childCount;i++){
+            var child=t.GetChild(i).GetComponent<Camera>();
+            if(!DesktopView(child)||child.depth>=parent.depth||(child.cullingMask&parent.cullingMask)!=0)continue;
+            if(child.name=="Moyashi_PostProcessingCamera"||child.name=="CopiedMainCamera")return child;
+            if(!WorldView(child))continue;
+            if(!best||child.depth>best.depth)best=child;
+        }
+        return best;
+    }
+    // Auto considers VaM's desktop outputs and explicitly tagged game cameras.
+    // Other full-screen cameras can be selected manually for the current scene.
+    void ScanCameras(int total){
+        cameraScan=Time.unscaledTime+.25f;
+        previousCameraCount=total;
+        if(cameraBuffer.Length<total)cameraBuffer=new Camera[total+4];
+        int count=Camera.GetAllCameras(cameraBuffer);
+        Camera target=null;
+        views.Clear();
+        for(int i=0;i<count;i++){
+            var c=cameraBuffer[i];cameraBuffer[i]=null;
+            if(!c)continue;
+            if(dx12){
+                if(c.name=="MonitorRig"&&c.isActiveAndEnabled)target=c;
+                continue;
+            }
+            if(!WorldView(c))continue;
+            views.Add(c);
+            if(c.name!="MonitorRig"&&c.name!="MainWindowCamera"&&!c.CompareTag("MainCamera"))continue;
+            if(!target||c.depth>target.depth||(c.depth==target.depth&&c.name=="MonitorRig"))target=c;
+        }
+        if(!target&&views.Count==1)target=views[0];
+        if(manualCamera&&views.Contains(manualCamera))target=manualCamera;
+        else manualCamera=null;
+        outputCamera=target;
+        if(target){
+            previousMask=target.cullingMask;previousClear=target.clearFlags;
+            if(!dx12)target=FilterSource(target);
+        }
+        if(capture&&target&&capture.CameraActive&&capture.gameObject==target.gameObject)return;
+        var before=capture;
+        if(!target){
+            capture=null;
+            if(before){before.Detach();Report("Capture paused: no desktop world camera");}
+            return;
+        }
+        capture=target.GetComponent<WeaveCamera>()??target.gameObject.AddComponent<WeaveCamera>();
+        if(before&&before!=capture)before.Detach(dx12?null:capture);
+        capture.Attach(this);
+        Report("Capture camera: "+target.name+" id="+target.GetInstanceID()+" depth="+target.depth+
+            " output="+outputCamera.name+" mode="+(manualCamera?"manual":"auto"));
     }
     void LateUpdate(){
+        WeaveCamera.Drain(false);
         if(!ready)return;
-        // Re-evaluate immediately when another plugin repurposes the main camera.
-        if(Time.unscaledTime<cameraScan&&!monitor&&!capture)return;
-        if(Time.unscaledTime<cameraScan&&monitor&&monitor.isActiveAndEnabled&&
-           monitor.cullingMask==previousMask&&monitor.clearFlags==previousClear&&
-           capture!=null&&capture.CameraActive)return;
-        cameraScan=Time.unscaledTime+.25f;
-        if(!monitor||!monitor.isActiveAndEnabled){
-            monitor=null;
-            foreach(var c in Camera.allCameras)if(c.name=="MonitorRig"&&c.isActiveAndEnabled){monitor=c;break;}
-        }
-        Camera target=monitor;
-        if(monitor){previousMask=monitor.cullingMask;previousClear=monitor.clearFlags;}
-        if(!dx12&&monitor&&(monitor.clearFlags==CameraClearFlags.Depth||monitor.clearFlags==CameraClearFlags.Nothing)){
-            target=WorldCamera(monitor,"Moyashi_PostProcessingCamera")??
-                   WorldCamera(monitor,"CopiedMainCamera")??monitor;
-        }
-        if(capture!=null&&target&&capture.CameraActive&&capture.gameObject==target.gameObject)return;
-        if(capture!=null){capture.Detach();capture=null;}
-        if(!target)return;
-        capture=target.GetComponent<WeaveCamera>()??target.gameObject.AddComponent<WeaveCamera>();
-        capture.Attach(this);
-        Report("Capture camera: "+target.name);
+        int total=Camera.allCamerasCount;
+        if(!cameraRefresh&&Time.unscaledTime<cameraScan&&total==previousCameraCount&&
+            ((!outputCamera&&!capture)||(outputCamera&&outputCamera.isActiveAndEnabled&&
+            outputCamera.cullingMask==previousMask&&outputCamera.clearFlags==previousClear&&
+            capture&&capture.CameraActive&&(dx12||DesktopView(capture.Source)))))return;
+        cameraRefresh=false;
+        ScanCameras(total);
     }
     internal bool DetailAvailable {get{return ready&&!dx12&&session.Sr==0&&(Independent||(session.Adapter==0&&session.Fg==0));}}
     internal bool NativeDetail {get{return DetailAvailable&&srOn.Value&&quality.Value==5&&nativeDetail.Value;}}
@@ -198,8 +249,8 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             Report("Standalone "+ApiLabel()+" | "+gpu+" | SR "+(srOn.Value?Routes.Engines[session.Sr]:"off")+" | FG "+(session.EnableFg?Routes.Engines[session.Fg]:"off")+" | NR "+session.Adapter+" | RCAS "+Strength);
         }catch(Exception ex){Logger.LogError(ex);}
     }
-    void Advanced(){advanced=!advanced;if(advanced)tab=0;menu=false;notice=null;Draw();}
-    void Close(){opened=false;advanced=false;menu=false;canvas.gameObject.SetActive(false);}
+    void Advanced(){ClearShortcutEdit();ResetNrPage();advanced=!advanced;if(advanced)tab=0;menu=false;notice=null;Draw();}
+    void Close(){ClearShortcutEdit();ResetNrPage();opened=false;advanced=false;menu=false;canvas.gameObject.SetActive(false);}
     string ApplyHint(bool dirty,string idle){
         if(waitingFg)return "正在检查帧生成切换结果，请保持游戏在前台";
         if(notice!=null)return notice;
@@ -249,8 +300,9 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         try{if(store.RepairRewrite())Report("Restored saved settings after OptiScaler SaveXeFG");}
         catch(Exception e){Logger.LogWarning(e.Message);}
     }
-    void Reload(){if(waitingFg)return;CheckSaved();saved=store.Read();draft=saved.Copy();notice="已重新读取磁盘配置";}
+    void Reload(){if(waitingFg)return;StopCompare();CheckSaved();saved=store.Read();draft=saved.Copy();notice="已重新读取磁盘配置";}
     void PreviewNr(){
+        if(compareMode!=0&&(!CanCompare||N["ShowSkinMask"]!=0))StopCompare();
         nrRetry=false;
         if(!ready||!liveNr||draft.Adapter==2)return;
         if(!Independent&&draft.Adapter==1&&!srOn.Value){notice="独立输入需要新版后端和桌面 DX11";return;}
@@ -294,11 +346,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         }
         if(ready&&waitingFg)CheckFg();
         if(nrRetry){PreviewNr();if(!nrRetry&&opened)Draw();}
-        if(hotkey.Value.IsDown()){
-            showRecovery=false;
-            if(opened)Close();else {opened=true;canvas.gameObject.SetActive(true);Draw();}
-        }
-        if(opened&&Input.GetKeyDown(KeyCode.Escape)){if(menu)Change(delegate{});else if(advanced)Advanced();else Close();}
+        HandleShortcuts(KeyDown,KeyHeld);
         if(ready&&Time.unscaledTime>scan){
             CheckSaved();
             scan=Time.unscaledTime+1;
@@ -308,6 +356,8 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         Fit();
         if(Time.unscaledTime<sampleAt)return;
         sampleAt=Time.unscaledTime+.5f;
+        if(advanced&&tab==1&&nrPage==2&&!nrHelp)RefreshNrInfo();
+        if(advanced&&tab==5)RefreshCameraPage();
         if(apiLabel!=null)apiLabel.text=ApiLabel();
         if(uiLabel!=null)uiLabel.text=UiSplitLabel();
         PollRuntime();
@@ -326,8 +376,9 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         int err=DX.fw_count(3);
         if(err!=0)return "渲染回退   0x"+err.ToString("X8");
         if(NativeDetail&&!Active&&!Dlssg)return "原生细节   插帧已关";
-        if(capture==null)return "等待 MonitorRig 桌面相机";
         if(UnityEngine.XR.XRSettings.enabled)return "VR 模式已暂停桌面渲染";
+        if(!capture||!capture.CameraActive)return "等待桌面输出相机";
+        if(Active&&!capture.Recent)return "等待画面提交 · "+capture.Source.name;
         if(!NativeDetail&&rcas.Value && DX.fw_count(4)!=0)return "锐化已暂停  0x"+DX.fw_count(4).ToString("X8");
         string input=NativeDetail?"原生细节":!srOn.Value?"原生画面":"超分";
         string count=input+(Active&&Quality>=0?"   累计提交 "+DX.fw_count(0):"");
@@ -347,7 +398,8 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(waitingFg&&session.LiveRate)DX.dlssgCommand(-1);
         ReleaseShortcut();
         CheckSaved();Report("Final "+Status());
-        ready=false;if(capture!=null)capture.enabled=false;
+        ready=false;if(capture!=null)capture.Detach();
+        WeaveCamera.Drain(true);
         GL.IssuePluginEvent(DX.render,16);
     }
 }

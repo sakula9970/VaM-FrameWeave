@@ -14,6 +14,12 @@ static_assert(sizeof(Packet) == 84);
 static Packet slots[16];
 static std::atomic<int> state[16], dispatches;
 
+// Publish both dimensions together, not an estimate based on screen resolution.
+static std::atomic<unsigned> workSize;
+void Size(unsigned width,unsigned height) {
+    workSize=(height<<16)|(width&65535u);
+}
+
 void Record(bool ok) {
     if (ok) {
         if (dispatches.load() < INT_MAX) ++dispatches;
@@ -73,5 +79,23 @@ extern "C" __declspec(dllexport) void __stdcall FrameWeaveNrApplyV1(int index) {
     c.DlssNrEnvironmentColour.set_volatile_value(p.envColour);
     c.DlssNrWhitePointScale.set_volatile_value(p.white);
     c.DlssNrMaxRatio.set_volatile_value(p.ratio);
+    if(!enabled) workSize=0;
     dispatches=0;
+}
+
+// Event bits 0..1 mode, 2 swap, 3 hold, 4..10 split in percent.
+// These are preview controls. Never save them to the user's OptiScaler.ini.
+extern "C" __declspec(dllexport) void __stdcall FrameWeaveNrCompareV1(int event) {
+    const unsigned mode=event&3, split=unsigned(event)>>4;
+    if (mode>2 || split>100) return;
+    auto& c=*Config::Instance();
+    c.DlssNrCompareModel.set_volatile_value(0u);
+    c.DlssNrCompareZoom.set_volatile_value(1.f);
+    c.DlssNrCompareSplit.set_volatile_value(split*.01f);
+    c.DlssNrCompareSwap.set_volatile_value((event&4)!=0);
+    c.DlssNrHoldFrame.set_volatile_value((event&8)!=0);
+    c.DlssNrCompare.set_volatile_value(mode);
+}
+extern "C" __declspec(dllexport) int __cdecl FrameWeaveNrSizeV1(int) {
+    return int(FrameWeaveNr::workSize.load());
 }

@@ -10,8 +10,9 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Security.Cryptography;
 [assembly: AssemblyTitle("FrameWeave Setup")]
-[assembly: AssemblyVersion("0.2.7.0")]
-[assembly: AssemblyInformationalVersion("0.2.7-preview")]
+[assembly: AssemblyVersion("0.2.8.0")]
+[assembly: AssemblyInformationalVersion("0.2.8-preview")]
+[assembly: AssemblyFileVersion("0.2.8.0")]
 partial class Setup {
     const string Plugin=@"BepInEx\plugins\FrameWeave";
     const string Native=@"VaM_Data\Plugins\WeaveDX.dll";
@@ -40,13 +41,21 @@ partial class Setup {
                 throw new IOException("请先检查链接目录或文件 "+p);
     }
     static string Hash(string file){
-        using(var f=File.OpenRead(file))using(var sha=SHA256.Create())
-            return BitConverter.ToString(sha.ComputeHash(f)).Replace("-","").ToLowerInvariant();
+        string result=null;
+        RetryIo("读取文件",file,delegate{
+            using(var f=File.OpenRead(file))using(var sha=SHA256.Create())
+                result=BitConverter.ToString(sha.ComputeHash(f)).Replace("-","").ToLowerInvariant();
+        });
+        return result;
     }
     static void CheckGame(string root){
         foreach(var p in Process.GetProcessesByName("VaM"))using(p){
-            if(!p.HasExited && string.Equals(p.MainModule.FileName,Join(root,"VaM.exe"),StringComparison.OrdinalIgnoreCase))
-                throw new IOException("请保存场景并完全退出所选 VaM 后重试。");
+            try{
+                if(!p.HasExited && string.Equals(p.MainModule.FileName,Join(root,"VaM.exe"),StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("请保存场景并完全退出所选 VaM 后重试。");
+            }catch(System.ComponentModel.Win32Exception e){
+                if(!p.HasExited)throw new IOException("无法确认 VaM 进程路径 (PID "+p.Id+")，请保存场景并退出 VaM 后重试。"+e.Message,e);
+            }catch(InvalidOperationException){if(!p.HasExited)throw;}
         }
     }
     static string mirror;
@@ -106,7 +115,7 @@ partial class Setup {
             Console.Write("\r下载中 {0,3}%  ",done*100/length);
             try {
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="FrameWeave/0.2.7-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
+                req.UserAgent="FrameWeave/0.2.8-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
                 req.AddRange(done,end);
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     if(res.ResponseUri.Scheme!="https")throw new IOException("需要 HTTPS");
@@ -221,14 +230,17 @@ partial class Setup {
             if(!File.Exists(Join(stage,k)))throw new IOException(k);
     }
     static void Move(string a,string b){
-        Directory.CreateDirectory(Path.GetDirectoryName(b));
-        if(Directory.Exists(a))Directory.Move(a,b);else File.Move(a,b);
+        RetryIo("移动至 "+b,a,delegate{
+            CheckLinks(a);CheckLinks(b);
+            Directory.CreateDirectory(Path.GetDirectoryName(b));
+            if(Directory.Exists(a))Directory.Move(a,b);else File.Move(a,b);
+        },true);
     }
-    static void Transfer(string from,string to,string k,Stack<Action> rollback){
+    static void Transfer(string from,string to,string k,Transaction rollback){
         string a=Join(from,k),b=Join(to,k);
         CheckLinks(a);CheckLinks(b);
         if(!Exists(a))return;
-        Move(a,b);rollback.Push(delegate{Move(b,a);});
+        rollback.Rename(a,b);
     }
     static void CheckProxies(string root,RsPlan rs){
         foreach(var rel in new[]{"dxgi.dll","version.dll","winmm.dll"})CheckLinks(Join(root,rel));
@@ -241,7 +253,8 @@ partial class Setup {
                 var h=Hash(path);
                 if(name=="version.dll"?h!="898190fe1521027cd6b3a2a881a2558a993be7dbf9c94ec90c6128e36f634a56":
                     h!="1996027464559ea06b2428a4b4608f6ed1ea8f1d81a2e13dcdebe3c55c8b1239"&&h!="e2300905b2b7e6e14c8c4b02c0c555c4582fafc92a2e36e117ce027b7e259d59"&&
-                    h!="5b3f789ea59cf909aaa403819c8407f8334b0ec5056ddef645c224ac7e4cfb10"&&h!="538d82a468413336e636dfb7a9990eea5936e32a2204309788e935f0483e34d0"&&h!=BackendHash()&&!RecordedBackend(root,h))
+                    h!="5b3f789ea59cf909aaa403819c8407f8334b0ec5056ddef645c224ac7e4cfb10"&&h!="538d82a468413336e636dfb7a9990eea5936e32a2204309788e935f0483e34d0"&&
+                    h!="a02048e90ae462b2415800a08d108ee398b9461ceebd5b10f70f4b7451bd0536"&&h!=BackendHash()&&!RecordedBackend(root,h))
                     throw new IOException("未知代理文件，请先手动确认并备份 "+path);
             }
     }
@@ -277,6 +290,9 @@ partial class Setup {
             if(Exists(Join(root,Old)))throw new IOException("请先移走后来安装的 VamDlssNr。");
         }else{
             if(offline)CheckCache(amd);
+            // Pinned runtime payloads occupy about 2.45 GiB plus optional AMD assets.
+            Preflight(root,keys,((amd?2970L:2620L)<<20)+(release==null?0:4*release.Package().size)+rs.CopySize,
+                MissingBytes(amd)+(release==null?0:release.Package().size));
             if(Exists(stage))throw new IOException("临时目录已存在 "+stage);
             Directory.CreateDirectory(stage);
             try{Stage(stage,amd,fsr,release);rs.Prepare(root,stage,false);}
@@ -285,15 +301,17 @@ partial class Setup {
             Directory.CreateDirectory(run);
             File.WriteAllLines(index,originals);
         }
+        if(remove)Preflight(root,keys,1048576,0);
         CheckGame(root);
-        var undo=new Stack<Action>();
+        var undo=new Transaction(root);
         Console.WriteLine("备份目录 "+run);
         try{
             if(remove){
                 RemoveRsCopy(root,run,Join(run,"removed"),undo);
                 foreach(var k in keys)if(k!=Old&&(!Proxies.Contains(k)||originals.Contains(k)))Transfer(root,Join(run,"removed"),k,undo);
                 foreach(var k in originals)Transfer(before,root,k,undo);
-                Move(active,Join(run,"restored.txt"));
+                undo.Rename(active,Join(run,"restored.txt"));
+                undo.Commit();
             }else{
                 rs.Verify();
                 foreach(var k in originals)Transfer(root,before,k,undo);
@@ -301,27 +319,29 @@ partial class Setup {
                 foreach(var k in keys)if(k!=Old&&!Proxies.Contains(k))Transfer(stage,root,k,undo);
                 string tmp=Join(run,"pending.txt");
                 File.WriteAllText(tmp,token);
-                File.Move(tmp,active);
+                undo.Rename(tmp,active);
+                undo.Commit();
                 try {
                     foreach(var d in Directory.GetDirectories(stage,"*",SearchOption.AllDirectories).OrderByDescending(p=>p.Length))Directory.Delete(d);
                     Directory.Delete(stage);
                 }catch(IOException){}catch(UnauthorizedAccessException){}
             }
         }catch{
-            while(undo.Count>0)try{undo.Pop()();}catch(Exception e){Console.WriteLine("需手动恢复 "+e.Message);}
+            undo.OnFailure();
             throw;
         }
-        Console.WriteLine(remove?"卸载完成，原有文件已恢复。":"安装完成。请用桌面模式启动游戏，按 F10 打开面板。");
+        Console.WriteLine(remove?"卸载完成，原有文件已恢复。":"安装完成。请用桌面模式启动游戏，默认按 F10 打开面板。若 F10 冲突，默认设置下可按 Ctrl + Shift + F8 改键。");
     }
     static string BackendHash(){
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("FrameWeaveBackend.dll"))
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();
     }
     [STAThread] static int Main(string[] args){
-        bool ui=args.Length==0;
+        bool ui=interactive=args.Length==0;
+        System.Threading.Mutex guard=null;
         try{
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("帧织  FrameWeave  v0.2.7 预览版   |   VaM 1.22   Windows x64");
+            Console.WriteLine("帧织  FrameWeave  v0.2.8 预览版   |   VaM 1.22   Windows x64");
             if(args.Length>=2&&args[0]=="--network"){
                 ConfigureNetwork(args[1]);
                 args=args.Skip(2).ToArray();
@@ -357,8 +377,8 @@ partial class Setup {
                     root=Path.GetDirectoryName(dialog.FileName);
                 }
             }else{
-                if(args.Length!=2||!new[]{"nvidia","general","amd","restore","upgrade","update","offline","scan"}.Contains(args[0]))
-                    throw new Exception("Setup.exe [--reshade keep|disable|cancel] check | scan|nvidia|general|amd|restore|upgrade|update|offline <VaM folder>");
+                if(args.Length!=2||!new[]{"nvidia","general","amd","restore","upgrade","update","offline","scan","recover"}.Contains(args[0]))
+                    throw new Exception("Setup.exe [--reshade keep|disable|cancel] check | scan|recover|nvidia|general|amd|restore|upgrade|update|offline <VaM folder>");
                 mode=args[0];root=Path.GetFullPath(args[1]);
             }
             Console.WriteLine(root);
@@ -368,6 +388,13 @@ partial class Setup {
                 RsPlan.Detect(root,File.Exists(Join(root,RsIni)),false,"scan");
                 return 0;
             }
+            if(!File.Exists(Join(root,"VaM.exe"))||!Directory.Exists(Join(root,"VaM_Data")))throw new IOException("请选择 VaM 目录。");
+            bool acquired;
+            string key=Path.GetFullPath(root).TrimEnd('\\').ToUpperInvariant();
+            using(var sha=SHA256.Create())key=BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(key)));
+            guard=new System.Threading.Mutex(true,"FrameWeaveSetup-"+key,out acquired);
+            if(!acquired)throw new IOException("已有安装器正在处理该游戏目录。");
+            if(RecoverIfNeeded(root,mode=="recover"))return 0;
             offline=mode=="offline";
             if(mode=="update"||offline){
                 if(!offline)try{
@@ -412,7 +439,10 @@ partial class Setup {
             if(mode=="upgrade")Upgrade(root,release,rs);
             else Run(root,mode=="restore",mode=="amd",mode!="nvidia",release,rs);
             return 0;
+        }catch(UnauthorizedAccessException e){
+            Console.WriteLine("拒绝访问  0x{0:X8}  {1}。请检查文件占用、目录修改权限及安全软件的保护历史记录。",e.HResult,e.Message);
+            return 1;
         }catch(Exception e){Console.WriteLine("操作失败  "+e.Message);return 1;}
-        finally{if(ui){Console.Write("按回车关闭。");Console.ReadLine();}}
+        finally{if(guard!=null)guard.Dispose();if(ui){Console.Write("按回车关闭。");Console.ReadLine();}}
     }
 }

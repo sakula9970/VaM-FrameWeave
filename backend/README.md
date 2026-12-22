@@ -45,3 +45,9 @@ prepare.py 修改 with_dx12/dx11_with_dx12_sc.cpp 和 framegen/dlssg/DLSSG_Commo
 在桌面 DX11 关闭超分或选择原生细节时，若需要插帧、确认插帧状态或使用 NVIDIA NR，Render.cs 通过 FrameWeaveNativeInputV1 在渲染线程标记本次提交。WeaveDX 的质量码 5 在这里仅指定等尺寸。NativeInput.h 传递原图、深度和运动矢量，不创建 DLSS、FSR 或 XeSS 超分实例。仅需插帧时使用 DX11 复制，NR 通过现有共享纹理在 DX12 计算队列做后处理。NR 模型的内部工作比例与相机渲染比例独立。每次提交后清除标记。切换等尺寸 DLAA 与原生输入也会重建资源。
 
 OptiScaler 配置中的 FGInput=upscaler 选择深度和运动矢量的来源。关超分时仍保留该配置。后端日志出现 FrameWeave native input, SR off 表示选用了原生路径。面板累计提交包括原生输入和超分。验证 DLSS-G 请看前台窗口的插帧采样，验证 NR 请看处理帧数与画面变化。首次从未加载插帧的进程启用时，交换链仍需保存并重启。
+
+## NR 对比与工作尺寸
+
+重新运行 prepare.py 时使用干净的上游源码，并重新编译 DlssNr_Pipeline_Dx12.cpp 和 DlssNr_Dx12_Encode.cpp。FrameWeaveNrSizeV1 返回最近一次 NR 合成的工作尺寸，低 16 位为宽度，高 16 位为高度。尚未处理时不显示尺寸。
+
+FrameWeaveNrCompareV1 是 Unity 渲染线程事件。低两位表示关闭、左右并排或滑动分割，第 2 位交换左右，第 3 位冻结输入，第 4 位起为 0 到 100 的分割位置。对比对象固定为进入 NR 前的原图。所有对比参数仅在当前进程生效，关闭设置面板时清除。旧版后端缺少此接口时禁用对比。中文使用说明见 docs/nr-guide.md。

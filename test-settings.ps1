@@ -16,7 +16,7 @@ function Assert-Config($route){
     if(!$route.Same([Routes]::Read($a,$b)) -or !$a.Data.Contains('Note=KeepMe ; preserved')){throw 'Roundtrip'}
     if($a.Get('DlssNr','Enabled') -ne ($route.Adapter -eq 1).ToString()){throw 'Adapter'}
 }
-foreach($index in 0..2){
+foreach($index in 0..3){
     $r=$state.Copy()
     $r.Nr['WorkingScale']=55
     $r.Nr['Preset']=28
@@ -40,7 +40,7 @@ $r=$state.Copy();$r.Nr['WorkingScale']=201
 $rejected=$false
 try{$r.Validate($true)}catch{$rejected=$true}
 if(!$rejected){throw 'out of bounds'}
-"Passed. $([Neural]::Fields.Count) fields, 3 looks, manual change, non-English decimal locale, 9 engine pairs, invalid scale."
+"Passed. $([Neural]::Fields.Count) fields, 4 looks, manual change, non-English decimal locale, 9 engine pairs, invalid scale."
 foreach($engine in 0..2){foreach($adapter in 0..1){foreach($enable in $false,$true){
     $r=$state.Copy()
     $r.ChooseSr($engine);$r.Adapter=$adapter;$r.EnableFg=$enable
@@ -209,3 +209,36 @@ foreach($engine in 0..2){
     }
 }
 'Passed independent SR, FG and NVIDIA NR combinations, native detail and transitions.'
+
+$temp=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+$file=[Neural]::SlotFile($temp,0)
+try{
+    $a=[Neural]::new()
+    $a.Apply(3)
+    $a['WhitePointScale']=133
+    $a['MaxRatio']=222
+    $a['ShowSkinMask']=1
+    $a.StoreLook($temp,0,'测试/一', $false)
+    $b=[Neural]::new()
+    $b['WorkingScale']=44
+    $b['Passes']=3
+    $b['Preset']=27
+    $name=''
+    $c=$b.ReadLook($file,0,[ref]$name)
+    if($name -ne '测试/一' -or $c.Look() -ne 3 -or $c['ShowSkinMask'] -or $c['TransferStrength'] -ne 60 -or $c['WhitePointScale'] -ne 133 -or $c['MaxRatio'] -ne 222){throw 'Style import'}
+    if($c['WorkingScale'] -ne 44 -or $c['Passes'] -ne 3 -or $c['Preset'] -ne 27){throw 'Performance changed'}
+    $a.Apply(1)
+    $a.StoreLook($temp,0,'', $true)
+    if($b.LoadLook($temp,0,[ref]$name).Look() -ne 1 -or !$name){throw 'Replace'}
+    $src=[IO.File]::ReadAllText($file)
+    foreach($bad in 'junk',($src.Replace('Intensity=0.4','Intensity=99')),($src+"Preset=25"),('X'*4097)){
+        [IO.File]::WriteAllText($file,$bad)
+        $rejected=$false
+        try{$null=$b.ReadLook($file,0,[ref]$name)}catch{$rejected=$true}
+        if(!$rejected){throw 'Invalid style accepted'}
+    }
+}finally{
+    [IO.File]::Delete($file)
+    if([IO.Directory]::Exists($temp)){[IO.Directory]::Delete($temp)}
+}
+'Passed NR slot persistence, overwrite, import, validation and workload isolation.'

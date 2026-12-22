@@ -1,11 +1,11 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>帧织 FrameWeave v0.2.7 预览版使用教程</title>
+<title>帧织 FrameWeave v0.2.8 预览版使用教程</title>
 <style>
 *{box-sizing:border-box}body{background:#f5f3ee;color:#272622;margin:0;font:16px/1.8 "Microsoft YaHei",sans-serif}main,header div{max-width:940px;margin:auto;padding:24px}header{background:#1d1c19;color:white}header small,header a{color:#ff9d47}h1{font-size:34px;margin:.2em 0}h2{margin:1.6em 0 .5em;border-bottom:1px solid #cac6bb;padding-bottom:5px}h3{font-size:18px}nav a{margin-right:18px}a{color:#864000}section,aside{padding:16px 22px;border-radius:12px;background:white;margin:14px 0}aside{border-left:4px solid #fa7911}img{display:block;width:100%;max-width:760px;margin:12px auto;border-radius:12px}figcaption{font-size:14px;color:#59564f;text-align:center}table{border-collapse:collapse;width:100%;background:white}td,th{padding:9px 12px;text-align:left;border-bottom:1px solid #e1ded6}th{background:#322f2a;color:white}td:first-child{font-weight:bold}code,kbd{background:#eae6dc;padding:3px 5px;border-radius:4px;overflow-wrap:anywhere}li{margin:7px 0}summary{cursor:pointer;color:#864000}p,li,td{overflow-wrap:anywhere}ol,ul{padding-left:1.4em}@media print{body{background:white}header,th,header a,header small{background:white;color:black}img{max-width:460px}table,section,img{break-inside:avoid}}
 </style></head>
-<body><header><div><small>FRAMEWEAVE　/　v0.2.7 预览版　 ·　WINDOWS x64</small>
+<body><header><div><small>FRAMEWEAVE　/　v0.2.8 预览版　 ·　WINDOWS x64</small>
 <h1>帧织 · 安装与使用教程</h1>
-<p>VaM 1.22 桌面模式　 ·　 DX11 / DX12　 ·　 F10 打开面板</p>
+<p>VaM 1.22 桌面模式　 ·　 DX11 / DX12　 ·　 默认 F10 打开面板</p>
 <nav><a href="#install">开始安装</a><a href="#start">第一次设置</a><a href="#tune">画质与模型</a><a href="#help">排错</a><a href="#undo">卸载恢复</a><a href="#cache">离线安装</a></nav></div></header>
 <main>
 <aside><b>先把 ZIP 解压到游戏目录以外的可写文件夹。</b> 本包内的 Setup.exe 已嵌入独立插件和原生模块。第三方组件在安装时取得。无需旧版 VaM DLSS 插件，也无需在场景中添加脚本。</aside>
@@ -15,7 +15,7 @@
 <li>保存场景，退出目标游戏。建议先备份自定义图形插件及配置。游戏盘预留约 4 GB，安装器所在磁盘预留约 2 GB。为减少路径长度问题，尽量使用较短的目录。</li>
 <li>双击 <b>Setup.exe</b>，输入下表中的数字再回车。首次使用请先查阅<a href="#cache">第三方组件与使用条款</a>。安装器未做商业代码签名，请核对分发来源与校验值。</li>
 <li>选择目标游戏目录的 <b>VaM.exe</b>，如发现 ReShade，先按下文选择是否保留，确认路径后输入 <kbd>Y</kbd> 回车。等到出现“安装完成”。无需修改启动参数或把安装器复制到游戏目录。</li>
-<li>用原来的桌面快捷方式启动。首次建议用 DX11。按 <kbd>F10</kbd>，看到“帧织”和显卡型号即说明面板已加载。新安装的超分、帧生成、锐化和神经渲染均为关闭状态，顶部可能显示“原生”或“已暂停”。</li></ol>
+<li>用原来的桌面快捷方式启动。首次建议用 DX11。默认按 <kbd>F10</kbd>，看到“帧织”和显卡型号即说明面板已加载。新安装的超分、帧生成、锐化和神经渲染均为关闭状态，顶部可能显示“原生”或“已暂停”。</li></ol>
 <table><tr><th>选项</th><th>适用情况</th></tr>
 <tr><td>1　NVIDIA</td><td>推荐给 GeForce RTX，默认选择 DLSS 超分与 DLSS 帧生成引擎。</td></tr>
 <tr><td>2　通用</td><td>AMD、Intel 或其他显卡，默认选择 FSR。可在面板改为 XeSS。各引擎仍有显卡和驱动要求。</td></tr>
@@ -25,6 +25,11 @@
 <tr><td>6　离线安装或升级</td><td>完全跳过联网。已完整安装的用户直接使用本地安装包升级，不用重新下载运行库。新装时请先将三个原版 ZIP 放到 <code>Setup.exe</code> 旁的 <code>Cache</code> 文件夹，详见<a href="#cache">离线安装</a>。</td></tr>
 <tr><td>7　镜像或 HTTP 代理</td><td>先选 7，回车使用第三方 <code>gh-proxy.com</code> 下载公开文件，或填写兼容的 HTTPS 镜像前缀或 HTTP 代理地址。再选 5 更新，或选 1、2、3 安装。设置仅在本次运行中有效。</td></tr>
 <tr><td>8　仅检测 ReShade</td><td>选中 VaM.exe，查看版本、加载文件、配置和常用目录中的 Add-on。此选项不写入游戏目录。</td></tr></table>
+<h3>占用检测与故障恢复</h3>
+<p>已完整安装的用户请退出游戏，用新版 Setup.exe 选 6 升级并保留配置。离线安装请沿用原有 Cache，选择 6。首次安装或替换文件前会检查空间、目录写入和移动权限，并检查将被移动的文件是否被占用。</p>
+<ol><li>遇到临时占用，等待自动重试。五次等待合计约 11.5 秒。仍失败时核对路径、错误码和进程 PID。在任务管理器的“详细信息”中可以按 PID 查看程序。保存工作并关闭相关程序后，看到重试提示时输入 <kbd>R</kbd>。没有识别到进程时，请检查目录修改权限和 Windows 安全中心的保护历史记录。</li>
+<li>中途失败会尝试回滚已移动的文件，按 SHA-256 核验。若本版安装器意外中断，请保留 <code>PluginBackups</code> 和 <code>.fw-</code> 暂存目录。退出 VaM，重新运行本版安装器，选择原先的安装、升级或卸载选项和同一个 VaM.exe，按恢复提示输入 <kbd>R</kbd>。恢复结束后重新运行安装器再安装。只读检测选项 8 不会恢复。</li>
+<li>若出现校验不一致、路径冲突或回滚未完成，请先保留现场和完整报错，勿直接覆盖文件。旧版安装器没有本次新增的移动记录，无法用此功能自动找回已删除的旧备份。</li></ol>
 <p>镜像按“前缀 + 完整 GitHub 下载地址”工作。版本和更新包校验值仍从 GitHub API 获取，运行库校验值内置于安装器。镜像下载失败时自动尝试 GitHub 原始链接。网络中断后请保留 Cache，使用同一来源重试可续传。镜像速度受网络影响，部分运行库可能超时。</p>
 <p>若 GitHub API 无法访问，安装器不能确认最新版本。此时可使用当前安装包，或配置可连接 GitHub 的 HTTP 代理再检查。使用旧版安装器升级插件不会替换安装器本身，使用 ReShade 检测请下载本版 ZIP 并运行其中的 Setup.exe。</p>
 <p>更新前会校验 GitHub 发布的 SHA-256，更新包必须含配套的 Payload/v1 文件。未使用镜像时，联网检查失败会自动转为离线模式。如能查到版本但下载超时，请获取新版完整安装包并选 6。已安装更新版本时禁止降级。升级前的核心文件保存在 <code>PluginBackups/FrameWeave/Updates</code>。手动安装过的用户如需回退，可退出游戏后从该目录按原路径恢复。</p>
@@ -59,13 +64,18 @@
 <tr><td>DLSS INT8</td><td>主页补丁限 RTX 20/30 和 DLSS 超分，实验功能。FSR 插帧与此项不兼容。RTX 40 保持关闭。</td></tr>
 <tr><td>RCAS</td><td>高级设置 → 图像设置。先试 30%，有白边或发丝闪烁就降低。锐化、画质档、抖动、曝光和界面缩放即时生效。</td></tr></table>
 <section><b>可选的神经渲染</b>
-<p>打开“高级设置 → 图像设置”，根据设备选择 NVIDIA 或 AMD 实验路径。到“DLSS 5 风格”选写实、动漫或电影。该名称指插件内的第三方风格处理，不能据此认定获得官方 DLSS 5 支持。</p>
+<p>打开“高级设置 → 图像设置”，根据设备选择 NVIDIA 或 AMD 实验路径。到“DLSS 5 风格”选写实、动漫、电影或参考 VamDlssNr 的原版风格。该名称指插件内的第三方风格处理，不能据此认定获得官方 DLSS 5 支持。</p>
+<p>“我的预设”有 6 个槽位。先保存当前风格，再点“导出选中预设”，打开分享目录即可发送 TXT 文件。导入时先放入分享目录，选择槽位，确认导入后点“载入”。点“应用并保存”可保留到下次启动。</p>
+<p>桌面 DX11 的 NVIDIA NR 可在“画面对比”里并排或分割查看原图和处理结果。冻结输入不会暂停游戏。点击右上角问号查看各项说明。详见安装包内的 DLSS-NR设置指南.txt。</p>
+<p>“高级设置 → 渲染相机”可检查 DX11 桌面相机。MMD 运镜优先使用自动跟随，异常时点“重新检测”或手动选择输出相机。</p>
 <p>NVIDIA 路径适用于 RTX 30 / 40 / 50。建议先用“性能与模型 → 流畅 40%”、超分后处理、单次、模型 25。稳定后再试均衡 50%。独立神经渲染模型与主页 INT8 选项分开。桌面 DX11 可实时预览 NVIDIA 开关和风格，查看已处理帧数。“性能与模型”设置需保存后重启。AMD 只映射部分参数，组件载入并不能证明效果。若掉帧明显，先关神经渲染。</p></section>
 <h2 id="help">04　常见问题</h2>
 <ul>
 <li><b>如何保留 ReShade</b>　桌面 DX11 下，请按<a href="#reshade">保留 ReShade 的步骤</a>操作。安装完成后检查 OptiScaler.ini 的 <code>[Plugins]</code> 下是否为 <code>LoadReShade=true</code>。不要重复加载。</li>
 <li><b>景深、MXAO 或 RTGI 没变化</b>　用 DisplayDepth 检查能否区分远近。切换画质后按相机实际输入尺寸重新检查深度缓冲，必要时启用清屏前复制。使用 ReShade 时，实验性 UI 分离自动回退。</li>
-<li><b>F10 没反应</b>　查看 <code>BepInEx\LogOutput.log</code> 中是否有 FrameWeave 0.2.7。检查快捷键冲突、桌面模式及旧版插件残留。快捷键保存在 <code>BepInEx\config\local.vam.frameweave.cfg</code>。</li>
+<li><b>F10 与 OFXR 冲突</b>　当前为默认 F10 时，按 <kbd>Ctrl + Shift + F8</kbd> 直接打开“高级设置 → 快捷键”。点击 <kbd>Ctrl + F8</kbd> 或 <kbd>Shift + F9</kbd> 即可切换。也可点“录制新按键”，按下组合键，点“确认使用”。Esc 取消。改键立即生效，单独保存。若其他插件也使用 F10，建议选择完全不同的主键。</li>
+<li><b>忘记当前按键</b>　退出游戏，在 <code>BepInEx\config\local.vam.frameweave.cfg</code> 的 <code>[Panel]</code> 下查看 <code>Shortcut</code>，改为 <code>Shortcut = F10</code> 可恢复默认。也可以直接改为 <code>Shortcut = F8 + LeftControl</code>。无需删除整个配置文件。</li>
+<li><b>F10 没反应</b>　查看 <code>BepInEx\LogOutput.log</code> 中是否有 FrameWeave 0.2.8。检查快捷键冲突、桌面模式及旧版插件残留。快捷键保存在 <code>BepInEx\config\local.vam.frameweave.cfg</code>。</li>
 <li><b>帧生成在启动后自动关闭</b>　若上次开启帧生成时启动中断，本次会在创建设备前停用插帧，并打开面板显示上次记录的阶段。强制结束加载中的游戏也可能触发。超分、锐化、倍率和预设保留。需要重试时，打开帧生成并保存，再启动游戏。请保留 OptiScaler.log 和游戏日志。</li>
 <li><b>Win10 兼容性</b>　DLSS 插帧在未手动指定时跳过 Agility SDK 自动升级。保留 [FSR] 下显式设置的 FsrAgilitySDKUpgrade。尚未在 Win10 的 RTX 3080 上验证。</li>
 <li><b>帧生成一直为 1</b>　确认引擎已加载，检查面板中的当前倍率，并将游戏窗口保持在前台。检查显卡驱动和 Windows 硬件加速 GPU 调度设置。查阅 <code>OptiScaler.log</code> 与 <code>dlssg_sm86\logs</code>。</li>

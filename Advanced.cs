@@ -18,33 +18,74 @@ public sealed class WeaveSlider : MonoBehaviour,IPointerDownHandler,IDragHandler
 
 public sealed partial class FrameWeave{
     int tab;
-    static readonly string[] tabs={"图像设置","DLSS 5 风格","皮肤与环境","光影与色彩","性能与模型"};
-    static readonly string[] styles={"写实","动漫","电影"};
+    static readonly string[] tabs={"图像设置","DLSS 5 风格","皮肤与环境","光影与色彩","性能与模型","渲染相机","快捷键"};
+    static readonly string[] styles={"写实","动漫","电影","原版"};
     static readonly string[] tips={
         "写实   自然光照，保留皮肤纹理，减少肤色偏移。",
         "动漫   减弱细碎纹理和面部起伏，保留色块与线条。属于风格调校。",
-        "电影   加强局部明暗与色彩变化，适当压低高光边缘。"
+        "电影   加强局部明暗与色彩变化，适当压低高光边缘。",
+        "原版   参考 VamDlssNr，标准风格、画面混合 60%。保留当前模型和计算比例。"
     };
     Neural N {get{return draft.Nr;}}
     void DrawAdvanced(){
         for(int i=0;i<tabs.Length;i++){
             int k=i;
-            Key("Tab"+i,tabs[i],18+i*143,75,138,36,delegate{Change(delegate{tab=k;});},tab==i);
+            int left=714*i/tabs.Length,right=714*(i+1)/tabs.Length;
+            Key("Tab"+i,tabs[i],18+left,75,right-left-4,36,delegate{Change(delegate{ClearShortcutEdit();LeaveNrPage();tab=k;});},tab==i,true,14);
         }
         Fill(body,"Page",18,121,710,389,Card);
+        if(tab<=4)HelpKey();
+        if(nrHelp){DrawNrHelp();return;}
         if(tab==0)ImageOptions();
         if(tab==1)StyleOptions();
         if(tab==2)SkinOptions();
         if(tab==3)ColourOptions();
         if(tab==4)WorkOptions();
+        if(tab==5)CameraOptions();
+        if(tab==ShortcutTab)ShortcutOptions();
         bool dirty=!draft.Same(saved),pending=!saved.Same(session);
         runtimeLabel=Label(RuntimeText(),24,515,280,30,14,Paper,true);
         metrics=Label(Status(),306,515,412,30,14,Green);
-        string hint=tab==0?"锐化、抖动、曝光和缩放即时生效":draft.Adapter==0?"可先保存调校，启用请到「图像设置」":
+        string hint=tab==ShortcutTab?"下方按钮仅管理图形设置，快捷键在本页单独保存":tab==5?"相机选择立即生效，失效后自动跟随桌面画面":tab==0?"锐化、抖动、曝光和缩放即时生效":draft.Adapter==0?"可先保存调校，启用请到「图像设置」":
             liveNr&&draft.Adapter==1?(tab==4?"本页参数保存后重启生效":"风格、皮肤和光影参数实时预览，重新读取可还原"):"神经渲染参数需保存后重启 VaM";
         Label(ApplyHint(dirty,hint),24,550,435,43,14,dirty||pending||notice!=null?Accent:Soft);
         Key("Reload","重新读取",465,552,106,39,delegate{Change(Reload);});
         Key("Save","应用并保存",581,552,144,39,delegate{Change(Save);},true,CanApply());
+    }
+    Text camMode,camName,camStats,camInputs,camChoices;
+    void PickView(int step){
+        if(step==0)manualCamera=null;
+        else if(views.Count>0){
+            int index=manualCamera?views.IndexOf(manualCamera):views.IndexOf(outputCamera);
+            manualCamera=views[(Mathf.Max(index,0)+step+views.Count)%views.Count];
+        }
+        cameraRefresh=true;
+        RefreshCameraPage();
+    }
+    void CameraOptions(){
+        Label("桌面输出相机",36,139,260,32,19,Paper,true);
+        camMode=Label("",312,139,396,32,15,Green,true);
+        Fill(body,"CameraInfo",36,186,673,140,Track);
+        camName=Label("",52,195,637,36,18,Paper,true);
+        camStats=Label("",52,240,637,30,15,Soft);
+        camInputs=Label("",52,282,637,30,15,Soft);
+        camChoices=Label("",36,337,672,32,15,Paper);
+        Key("CameraPrev","上一台",36,381,130,38,delegate{PickView(-1);},false,!dx12);
+        Key("CameraNext","下一台",174,381,130,38,delegate{PickView(1);},false,!dx12);
+        Key("CameraScan","重新检测",338,381,166,38,delegate{cameraRefresh=true;});
+        Key("CameraAuto","恢复自动选择",512,381,197,38,delegate{PickView(0);},false,!dx12);
+        Label(dx12?"运镜跟随仅支持桌面 DX11。":"自动跟随 VaM 桌面和 MMD 运镜。手动选择仅在当前相机有效时保留。\n预览纹理、镜面和界面相机不参与自动选择。",36,437,673,58,14,Soft);
+        RefreshCameraPage();
+    }
+    void RefreshCameraPage(){
+        if(!camMode)return;
+        camMode.text=dx12?"DX12 · 默认相机":manualCamera?"手动选择":"自动跟随";
+        bool valid=capture&&capture.CameraActive;
+        camName.text=valid?"取景   "+capture.Source.name:"等待桌面输出相机";
+        camStats.text=valid?"输出   "+outputCamera.name+"     "+Screen.width+" × "+Screen.height+
+            "     视野 "+capture.Source.fieldOfView.ToString("F1")+"°":"等待画面";
+        camInputs.text=valid&&Active?capture.InputInfo:"未采样";
+        camChoices.text=dx12?"仅使用 MonitorRig":"可用相机   "+views.Count+" 台"+(outputCamera?"       当前   "+outputCamera.name:"");
     }
     void ImageOptions(){
         Label("RCAS 锐化",36,135,200,34,19,Paper,true);
@@ -72,7 +113,7 @@ public sealed partial class FrameWeave{
     void Row(string id,int y,string[] labels,int first=0){
         var f=Array.Find(Neural.Fields,delegate(Neural.Spec s){return s.Id==id;});
         Label(f.Title,36,y,102,34,15,Soft);
-        Select(id,labels,N[id]-first,170,y,539,delegate(int i){N[id]=first+i;},true,f.Default-first);
+        Select(id,labels,N[id]-first,170,y,539,delegate(int i){N[id]=first+i;if(id=="SkinProtection"&&i==0)N["ShowSkinMask"]=0;},true,f.Default-first);
     }
     void Bar(string id,int y,bool enabled=true){
         var f=Array.Find(Neural.Fields,delegate(Neural.Spec s){return s.Id==id;});
@@ -101,17 +142,24 @@ public sealed partial class FrameWeave{
         }
     }
     void StyleOptions(){
-        int look=N.Look();
-        Label("推荐预设",36,135,110,34,17,Paper,true);
+        string[] pages={"风格调节","我的预设","画面对比"};
         for(int i=0;i<3;i++){
             int k=i;
-            Key("Look"+i,styles[i],170+135*i,135,129,34,delegate{Change(delegate{N.Apply(k);});},look==i);
+            Key("NrPage"+k,pages[i],36+i*227,132,219,32,delegate{LeaveNrPage();nrPage=k;Draw();},nrPage==i);
         }
-        Key("DefaultLook","重置全部 NR",576,135,133,34,delegate{Change(delegate{draft.Nr=new Neural();notice="已重置全部神经渲染参数";});});
-        Label(look<0?"自定义    拖动滑块，或用 + / − 微调 1%。皮肤结构可复位为跟随局部结构。":tips[look],36,177,671,35,14,Accent);
-        Row("Style",219,new[]{"标准","自然","电影"});
-        Bar("Intensity",268);Bar("LocalTone",314);Bar("LocalStructure",360);Bar("SkinStructure",406);
-        Label("整体强度控制模型编辑幅度。「光影与色彩」可以单独调整最终混合量。",36,451,670,44,14,Soft);
+        if(nrPage==1){DrawSlots();return;}
+        if(nrPage==2){DrawCompare();return;}
+        int look=N.Look();
+        Label("推荐预设",36,179,110,34,17,Paper,true);
+        for(int i=0;i<styles.Length;i++){
+            int k=i;
+            Key("Look"+i,styles[i],155+104*i,179,98,34,delegate{Change(delegate{N.Apply(k);});},look==i);
+        }
+        Key("DefaultLook","重置全部 NR",576,179,133,34,delegate{Change(delegate{draft.Nr=new Neural();notice="已重置全部神经渲染参数";});});
+        Label(look<0?"自定义    拖动滑块，或用 + / − 微调 1%。皮肤结构可复位为跟随局部结构。":tips[look],36,216,671,32,14,Accent);
+        Row("Style",254,new[]{"标准","自然","电影"});
+        Bar("Intensity",300);Bar("LocalTone",341);Bar("LocalStructure",382);Bar("SkinStructure",423);
+        Label("整体强度控制模型编辑幅度。「光影与色彩」可以单独调整最终混合量。",36,464,670,36,14,Soft);
     }
     void SkinOptions(){
         Row("AutoMask",136,new[]{"关","开"});
@@ -129,7 +177,7 @@ public sealed partial class FrameWeave{
         Label("颜色混合降为 0 可保留原色。边缘抑制过高可能削弱真实阴影。",36,454,673,40,14,Soft);
     }
     void WorkOptions(){
-        Row("Preset",137,new[]{"INT8 原版","双次合一","INT8 变体","双次合一 B"},25);
+        Row("Preset",137,modelNames,25);
         Row("RunBeforeSR",189,new[]{"超分后","超分前"});
         Row("Passes",241,new[]{"1 次","2 次","3 次"},1);
         Bar("WorkingScale",293);

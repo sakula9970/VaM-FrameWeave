@@ -13,4 +13,4 @@ Unity Native Plugin API 的 IUnityGraphics.h、IUnityInterface.h 和 UnityGraphi
 
 [BepInEx](https://github.com/BepInEx/BepInEx) 和 VaM 的程序集由使用者自行提供。仓库不包含游戏程序、模型权重、授权信息或第三方运行库。各厂商商标归其权利人所有。
 
-0.2.7 预览版安装器内置基于 OptiScaler NR v0.10.3.3 源码编译的修改版游戏后端 winmm.dll。上游采用 GPL v3。修改包括启动保护、Win10 兼容、Streamline 初始化保护、实时倍率、原生分辨率输入、NR 实时控制、UI 分离与 ReShade 兼容处理。详见 [修改与构建说明](backend/README.md)。上游原始压缩包继续提供配套运行库。
+0.2.8 预览版安装器内置基于 OptiScaler NR v0.10.3.3 源码编译的修改版游戏后端 winmm.dll。上游采用 GPL v3。修改包括启动保护、Win10 兼容、Streamline 初始化保护、实时倍率、原生分辨率输入、NR 实时控制、画面对比和工作尺寸查询、UI 分离与 ReShade 兼容处理。详见 [修改与构建说明](backend/README.md)。上游原始压缩包继续提供配套运行库。

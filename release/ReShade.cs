@@ -91,6 +91,7 @@ partial class Setup {
         public string Proxy,Source,Run;
         public bool? Enable;
         public bool MakeCopy,ChangeIni,Previous;
+        public long CopySize {get{return MakeCopy?new FileInfo(Source).Length:0;}}
         public bool Changes {get{return Proxy!=null||MakeCopy||ChangeIni;}}
         readonly Dictionary<string,string> snapshot=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         string Watch(string path){
@@ -206,7 +207,7 @@ partial class Setup {
             bool unused;
             File.WriteAllBytes(ini,PatchIni(upgrade?Join(root,RsIni):ini,Enable,out unused));
         }
-        public void PlaceCopy(string stage,string root,string run,Stack<Action> undo){
+        public void PlaceCopy(string stage,string root,string run,Transaction undo){
             if(!MakeCopy)return;
             var record=Join(run,RsCopy);CheckLinks(record);
             if(File.Exists(record)){
@@ -219,7 +220,7 @@ partial class Setup {
         }
     }
 
-    static void RemoveRsCopy(string root,string run,string removed,Stack<Action> undo){
+    static void RemoveRsCopy(string root,string run,string removed,Transaction undo){
         string record=Join(run,RsCopy),dll=Join(root,RsDll);
         CheckLinks(record);CheckLinks(dll);
         if(!File.Exists(record)||!File.Exists(dll))return;
@@ -227,7 +228,7 @@ partial class Setup {
         Transfer(root,removed,RsDll,undo);
     }
 
-    static void UpgradeRs(RsPlan rs,string root,string stage,string backup,Stack<Action> undo){
+    static void UpgradeRs(RsPlan rs,string root,string stage,string backup,Transaction undo){
         if(!rs.Changes)return;
         string run=rs.Run??Join(root,Store+"/ManualReShade");
         string index=Join(run,"before.txt"), before=Join(run,"before");
@@ -237,11 +238,10 @@ partial class Setup {
         var originals=manual?new string[0]:File.ReadAllLines(index);
         if(manual){
             string dir=Join(backup,"manual");
-            Directory.CreateDirectory(dir);
+            Directory.CreateDirectory(Join(dir,"before"));
             File.WriteAllText(Join(dir,"previous.txt"),rs.Previous.ToString());
             Directory.CreateDirectory(Join(root,Store));
-            Directory.Move(dir,run);
-            undo.Push(delegate{Directory.Move(run,dir);});
+            undo.Rename(dir,run);
         }
         if(rs.ChangeIni){
             Transfer(root,backup,RsIni,undo);
@@ -274,7 +274,8 @@ partial class Setup {
         byte[] settings=PatchIni(ini,previous,out current);
         var backup=Join(root,Store+"/Restored-"+Guid.NewGuid().ToString("N"));
         CheckLinks(backup);
-        var undo=new Stack<Action>();
+        Preflight(root,new[]{RsIni,RsDll}.Concat(originals),settings.Length+1048576L,0);
+        var undo=new Transaction(root);
         try{
             RemoveRsCopy(root,run,backup,undo);
             if(previous!=current){
@@ -284,9 +285,10 @@ partial class Setup {
                 Transfer(stage,root,RsIni,undo);
             }
             foreach(var k in originals)Transfer(Join(run,"before"),root,k,undo);
-            Move(run,Join(backup,"record"));
+            undo.Rename(run,Join(backup,"record"));
+            undo.Commit();
         }catch{
-            while(undo.Count>0)try{undo.Pop()();}catch(Exception e){Console.WriteLine("需手动恢复 "+e.Message);}
+            undo.OnFailure();
             throw;
         }
         Console.WriteLine("已恢复原 ReShade 加载方式。手动安装的 FrameWeave 仍保留。");

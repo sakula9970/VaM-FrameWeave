@@ -48,8 +48,8 @@ internal static class DX {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate int NrSubmit(ref NrPacket packet,int bytes);
     internal static NrSubmit nrSubmit;
-    internal static DlssgCommand nrStatus;
-    internal static IntPtr nrApply;
+    internal static DlssgCommand nrStatus,nrSize;
+    internal static IntPtr nrApply,nrCompare;
     internal static DlssgCommand BootGuard(){
         var opti=GetModuleHandleW("winmm.dll");
         if(opti==IntPtr.Zero||GetProcAddress(opti,"FrameWeaveBootV1")==IntPtr.Zero)return null;
@@ -99,6 +99,9 @@ internal static class DX {
             if(nrApply!=IntPtr.Zero){
                 nrSubmit=Export<NrSubmit>(opti,"FrameWeaveNrSubmitV1");
                 nrStatus=Export<DlssgCommand>(opti,"FrameWeaveNrStatusV1");
+                nrCompare=GetProcAddress(opti,"FrameWeaveNrCompareV1");
+                if(GetProcAddress(opti,"FrameWeaveNrSizeV1")!=IntPtr.Zero)
+                    nrSize=Export<DlssgCommand>(opti,"FrameWeaveNrSizeV1");
             }
         }
         if(!requireUnityLoad && opti!=IntPtr.Zero && GetProcAddress(opti,"FrameWeaveUIStatusV1")!=IntPtr.Zero){
@@ -327,6 +330,15 @@ internal sealed class DesktopHud {
 public sealed class WeaveCamera:MonoBehaviour{
     FrameWeave owner;
     internal bool CameraActive {get{return isActiveAndEnabled&&cam&&cam.isActiveAndEnabled;}}
+    internal bool Redirects(Camera c){return redirected&&cam==c&&scene&&cam.targetTexture==scene;}
+    internal Camera Source {get{return cam;}}
+    internal bool Recent {get{return submittedFrame>=0&&Time.frameCount-submittedFrame<=3;}}
+    internal string InputInfo {
+        get{return !Recent?"等待采样":"深度 "+(hasDepth?"已获取":"缺失")+"     运动矢量 "+(hasMotion?"已获取":"缺失")+
+            "     图像效果 "+effectCount+"     命令缓冲 "+lastBuffers;}
+    }
+    bool hasDepth,hasMotion;
+    int effectCount;
     Camera cam,presenter;
     WeavePresent display;
     RenderTexture scene,color,mv,z,up,sharp;
@@ -431,8 +443,8 @@ public sealed class WeaveCamera:MonoBehaviour{
     float nextCheck;
     int serial,reset,failures,baseSr,baseSharp;
     float jitterX,jitterY;
-    readonly List<RenderTexture> retired=new List<RenderTexture>();
-    readonly List<int> due=new List<int>();
+    static readonly List<RenderTexture> retired=new List<RenderTexture>();
+    static readonly List<int> due=new List<int>();
     static readonly float[] Ratios={.5f,.58f,2f/3,1f/3,1f/1.3f,1};
     static readonly int depthID=Shader.PropertyToID("_CameraDepthTexture");
     static readonly int motionID=Shader.PropertyToID("_CameraMotionVectorsTexture");
@@ -480,24 +492,58 @@ public sealed class WeaveCamera:MonoBehaviour{
         int buffers=cam.commandBufferCount;
         if(order==lastOrder&&buffers==lastBuffers)return;
         reset=3;
-        lastOrder=order;lastBuffers=buffers;
+        effectCount=count;lastOrder=order;lastBuffers=buffers;
         owner.Report(cam.name+" final color: image effects="+count+" command buffers="+buffers);
     }
     internal void Attach(FrameWeave plugin){
         owner=plugin;
-        nextCheck=0;lastBuffers=-1;failures=0;
+        nextCheck=0;lastBuffers=-1;failures=0;reset=3;
+        submittedFrame=-1;hasDepth=hasMotion=false;uiFailed=false;
+        if(display)display.image=null;
         enabled=true;
+        // Unity builds the camera list before OnPreCull. Include the presenter
+        // on the very first render so a camera cut cannot lose a submission.
+        if(finalColor&&owner.Active){
+            try{
+                RequestDepth();
+                presenter.depth=cam.depth+.25f;
+                presenter.enabled=true;
+                // On the first render Unity allocates depth before OnPreCull.
+                // Prime the matching color target without applying jitter early.
+                if(owner.Quality>=0&&owner.Quality<5&&Screen.width>0&&Screen.height>0&&!cam.targetTexture){
+                    EnsureTargets(Screen.width,Screen.height,owner.Quality);
+                    cam.targetTexture=scene;redirected=true;
+                }
+            }catch(Exception ex){Fail(ex);}
+        }
+    }
+    void RequestDepth(){
+        const DepthTextureMode needed=DepthTextureMode.MotionVectors|DepthTextureMode.Depth;
+        requestedMode|=needed&~cam.depthTextureMode;
+        cam.depthTextureMode|=needed;
     }
     void ReleaseDepth(){
         if(cam&&requestedMode!=DepthTextureMode.None)cam.depthTextureMode&=~requestedMode;
         requestedMode=DepthTextureMode.None;
     }
-    internal void Detach(){
+    internal void Detach(WeaveCamera next=null){
         Restore();
         ReleaseDepth();
         if(presenter)presenter.enabled=false;
+        if(display)display.image=null;
         StopOverlay();hud.Dispose();owner=null;
-        if(scene!=null)Retire();
+        enabled=false;
+        // A different native texture pointer forces the DX11 bridge to tear
+        // down DLSS-G. Transfer exclusive ownership before the next pre-cull.
+        // Rebuild() still validates size, quality, MSAA, native input and NR.
+        if(next&&scene&&!next.scene&&failures==0&&DX.fw_count(3)==0){
+            next.scene=scene;next.color=color;next.mv=mv;next.z=z;next.up=up;next.sharp=sharp;
+            next.frame=frame;next.gameSamples=gameSamples;next.nativeInput=nativeInput;
+            next.serial=serial;next.checkTargets=true;
+            next.baseSr=DX.fw_count(0);next.baseSharp=DX.fw_count(1);
+            scene=color=mv=z=up=sharp=null;
+            frame=new DX.Frame();
+        }else if(scene!=null)Retire();
     }
     static float Halton(int n,int b){
         float x=0,p=1;
@@ -532,7 +578,7 @@ public sealed class WeaveCamera:MonoBehaviour{
         foreach(var t in new[]{scene,color,mv,z,up,sharp})if(t!=null){retired.Add(t);due.Add(Time.frameCount+12);}
         scene=color=mv=z=up=sharp=null;
     }
-    void Drain(bool all){
+    internal static void Drain(bool all){
         for(int i=retired.Count-1;i>=0;i--)if(all||due[i]<=Time.frameCount){
             if(retired[i]!=null){retired[i].Release();Destroy(retired[i]);}
             retired.RemoveAt(i);due.RemoveAt(i);
@@ -552,28 +598,35 @@ public sealed class WeaveCamera:MonoBehaviour{
         applied=false;
     }
     void LateUpdate(){
-        Drain(false);
         if(!cam){Destroy(this);return;}
         if(!owner||!owner.UseUiSplit||!cam.enabled||cam.stereoEnabled||cam.targetTexture!=null||failures>2)hud.Restore();
-        if(!cam.enabled || !owner||!owner.Active){presenter.enabled=false;Restore();ReleaseDepth();if(scene!=null)Retire();}
-        if(!owner&&retired.Count==0)enabled=false;
+        if(!cam.enabled || !owner||!owner.Active){
+            presenter.enabled=false;Restore();ReleaseDepth();
+            if(scene!=null&&(!owner||!owner.Active))Retire();
+        }
+        if(!owner)enabled=false;
+    }
+    void EnsureTargets(int ow,int oh,int q){
+        float s=q<0?1f:Ratios[q];
+        int w=Mathf.RoundToInt(ow*s),h=Mathf.RoundToInt(oh*s);
+        int samples=finalColor&&cam.allowMSAA&&cam.actualRenderingPath==RenderingPath.Forward?
+            Mathf.Max(1,QualitySettings.antiAliasing):1;
+        if(gameSamples!=samples||w!=frame.w||h!=frame.h||ow!=frame.ow||oh!=frame.oh||q!=frame.q||
+            frame.nr!=(owner.NvidiaNr?1:0)||nativeInput!=owner.NativeInput||TargetsLost())Rebuild(w,h,ow,oh,q,samples);
     }
     void OnPreCull(){
         Restore();presenter.enabled=false;
-        if(!owner||!owner.Active || cam.targetTexture!=null || cam.stereoEnabled || failures>2)return;
+        if(!owner||!owner.Active || cam.targetTexture!=null || cam.stereoEnabled || failures>2||
+           submittedFrame==Time.frameCount)return;
+        if(finalColor&&(cam.targetDisplay!=0||cam.rect!=new Rect(0,0,1,1)||cam.cullingMask==0))return;
         try{
             if(finalColor)CheckEffects();
             int ow=Screen.width,oh=Screen.height,q=owner.Quality;
             if(ow<=0||oh<=0)return;
+            EnsureTargets(ow,oh,q);
+            int w=frame.w,h=frame.h;
             float s=q<0?1f:Ratios[q];
-            int w=Mathf.RoundToInt(ow*s),h=Mathf.RoundToInt(oh*s);
-            int samples=finalColor&&cam.allowMSAA&&cam.actualRenderingPath==RenderingPath.Forward?
-                Mathf.Max(1,QualitySettings.antiAliasing):1;
-            if(gameSamples!=samples||w!=frame.w||h!=frame.h||ow!=frame.ow||oh!=frame.oh||q!=frame.q||
-                frame.nr!=(owner.NvidiaNr?1:0)||nativeInput!=owner.NativeInput||TargetsLost())Rebuild(w,h,ow,oh,q,samples);
-            const DepthTextureMode needed=DepthTextureMode.MotionVectors|DepthTextureMode.Depth;
-            requestedMode|=needed&~cam.depthTextureMode;
-            cam.depthTextureMode|=needed;
+            RequestDepth();
             ReadProjection(ow,oh);
             // DLSS-G can briefly report zero while rebuilding after a toggle.
             // Avoid switching panels for a single frame during that transition.
@@ -591,8 +644,10 @@ public sealed class WeaveCamera:MonoBehaviour{
             wasJittered=owner.Jitter;showNative=owner.NativeDetail;
             int n=1+(serial%Mathf.RoundToInt(8/(s*s)));
             jitterX=q<0||!wasJittered?0:Halton(n,2);jitterY=q<0||!wasJittered?0:Halton(n,3);
-            Matrix4x4 p=clean;p.m02+=2*jitterX/w;p.m12+=2*jitterY/h;
-            cam.nonJitteredProjectionMatrix=clean;jittered=p;cam.projectionMatrix=p;applied=true;
+            if(wasJittered){
+                Matrix4x4 p=clean;p.m02+=2*jitterX/w;p.m12+=2*jitterY/h;
+                cam.nonJitteredProjectionMatrix=clean;jittered=p;cam.projectionMatrix=p;applied=true;
+            }
         }catch(Exception ex){Fail(ex);}
     }
     void Fail(Exception e){hud.Restore();failures++;Restore();owner.Report("Render error "+e);}
@@ -604,8 +659,9 @@ public sealed class WeaveCamera:MonoBehaviour{
             Texture velocity=Shader.GetGlobalTexture(motionID),depth=Shader.GetGlobalTexture(depthID);
             Graphics.Blit(velocity==null?Texture2D.blackTexture:velocity,mv);
             Graphics.Blit(depth==null?Texture2D.blackTexture:depth,z);
-            if(serial==0)owner.Report("Inputs depth="+(depth!=null)+" motion="+(velocity!=null));
-            // Depth and motion belong to MonitorRig. Its color is still being
+            hasDepth=depth!=null;hasMotion=velocity!=null;
+            if(submittedFrame<0)owner.Report("Inputs depth="+hasDepth+" motion="+hasMotion+" camera="+cam.name);
+            // Depth and motion belong to the selected world camera. Its color is still being
             // processed by later OnRenderImage and AfterImageEffects passes.
             if(finalColor)pendingFrame=Time.frameCount;
             else SubmitImage(src);
@@ -658,6 +714,6 @@ public sealed class WeaveCamera:MonoBehaviour{
     }
     void OnDestroy(){
         if(presenter!=null)Destroy(presenter.gameObject);
-        Retire();hud.Dispose();Drain(true);
+        Retire();hud.Dispose();
     }
 }

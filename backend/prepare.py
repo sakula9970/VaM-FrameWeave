@@ -110,6 +110,10 @@ edit('upscalers/ffx/FFXFeature_Dx12.cpp','48175620232296f199021f371528ea86c20470
      '        if (!_customUpscaler) FrameWeaveFsr::Select(versions, upscalerIndex);\n        parse_version(versions.names[upscalerIndex.value_or_default()]);'),
     ('    _frameCount++;','    FrameWeaveFsr::Report(Version());\n    _frameCount++;'),
     ('        LOG_ERROR("_dispatch error:', '        FrameWeaveFsr::dispatched = 0;\n        LOG_ERROR("_dispatch error:')])
+edit('shaders/dlssnr/DlssNr_Dx12_Encode.cpp','c7a5a31dc0599ae4a9be77e45f4af44e1bcf1f87b0701375cf909fee0972c10d',[
+    ('#include "DlssNr_Dx12_State.h"', '#include "DlssNr_Dx12_State.h"\nnamespace FrameWeaveNr { void Size(unsigned,unsigned); }'),
+    ('    resolveParams.CompareMode = cfg.DlssNrCompare.value_or_default();',
+     '    FrameWeaveNr::Size(nr.workWidth,nr.workHeight);\n    resolveParams.CompareMode = cfg.DlssNrCompare.value_or_default();')])
 edit('dlssnr/DlssNr_Pipeline_Dx12.cpp','02475007d0b03d84f73b98299c2ed2b5efea96afcdebe96b0c8cc25730df1042',[
     ('#include <Config.h>', '#include <Config.h>\n#include <LiveNr.h>'),
     ('const bool result = shader.Dispatch(commandList, input, depth, motion, output, frame, timingQueue);', 'const bool result = shader.Dispatch(commandList, input, depth, motion, output, frame, timingQueue);\n            FrameWeaveNr::Record(result);')])

@@ -36,8 +36,8 @@ public sealed class Neural
         new Spec("SkinStructure","皮肤结构",-1,-1,200),
         new Spec("TransferStrength","画面混合",100,0,200),
         new Spec("ColourStrength","颜色混合",100),
-        new Spec("HaloSuppression","暗边抑制",0),
-        new Spec("HaloBrightSuppression","亮边抑制",0),
+        new Spec("HaloSuppression","亮物暗圈",0),
+        new Spec("HaloBrightSuppression","暗物暗圈",0),
         new Spec("SkinDetail","皮肤细节",100),
         new Spec("SkinColour","皮肤颜色",100),
         new Spec("EnvironmentDetail","环境细节",100),
@@ -53,7 +53,7 @@ public sealed class Neural
         new Spec("ShowSkinMask","显示蒙版",0,0,1,false),
         new Spec("Transfer","重建方法",1,0,5,false),
         new Spec("WhitePointScale","白点倍率",100,25,200),
-        new Spec("MaxRatio","提亮上限",200,100,400)
+        new Spec("MaxRatio","明暗限幅",200,100,400)
     };
     readonly Dictionary<string,int> values=new Dictionary<string,int>();
     public int this[string id] { get{return values[id];} set{values[id]=value;} }
@@ -75,9 +75,12 @@ public sealed class Neural
     static readonly int[][] looks={
         new[]{1,65,85,90,55,85,65,1,1,70,60,95,85,15,10,2},
         new[]{0,40,55,30,10,70,85,1,1,20,65,65,95,30,25,1},
-        new[]{2,80,110,75,40,90,80,1,1,60,65,100,95,25,20,2}
+        new[]{2,80,110,75,40,90,80,1,1,60,65,100,95,25,20,2},
+        // VamDlssNr used a final lerp of 0.6010858. Leave model intensity at unity.
+        new[]{0,100,100,100,-1,60,100,1,0,100,100,100,100,0,0,2}
     };
     public void Apply(int i){
+        this["ShowSkinMask"]=0;
         for(int k=0;k<lookKeys.Length;k++)this[lookKeys[k]]=looks[i][k];
     }
     public Neural WithLiveValues(Neural next){
@@ -87,6 +90,57 @@ public sealed class Neural
         n["WhitePointScale"]=next["WhitePointScale"];
         n["MaxRatio"]=next["MaxRatio"];
         return n;
+    }
+    // Slot names are data only, never used to construct a path.
+    public const int SlotCount=6;
+    public static string SlotFile(string dir,int slot){
+        if(slot<0||slot>=SlotCount)throw new ArgumentOutOfRangeException("slot");
+        return Path.Combine(dir,"NR-"+(slot+1)+".txt");
+    }
+    public static string SlotName(string name,int slot){
+        name=(name??"").Trim();
+        foreach(char c in name)if(Char.IsControl(c))throw new InvalidDataException("名称包含控制字符");
+        if(name.Length>16)throw new InvalidDataException("名称最多 16 个字符");
+        return name.Length>0?name:"预设 "+(slot+1);
+    }
+    static IEnumerable<Spec> StyleFields(){
+        foreach(var f in Fields)
+            if(Array.IndexOf(lookKeys,f.Id)>=0||f.Id=="WhitePointScale"||f.Id=="MaxRatio")yield return f;
+    }
+    public void StoreLook(string dir,int slot,string name,bool overwrite){
+        Directory.CreateDirectory(dir);
+        WriteLook(SlotFile(dir,slot),slot,name,overwrite);
+    }
+    internal void WriteLook(string file,int slot,string name,bool overwrite){
+        var lines=new List<string>{"FrameWeave.NR.1",SlotName(name,slot)};
+        foreach(var f in StyleFields())lines.Add(f.Id+"="+f.Encode(this[f.Id]));
+        string tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            File.WriteAllLines(tmp,lines.ToArray(),new System.Text.UTF8Encoding(false,true));
+            if(overwrite)File.Replace(tmp,file,null);
+            else File.Move(tmp,file);
+        }finally{if(File.Exists(tmp))File.Delete(tmp);}
+    }
+    public Neural LoadLook(string dir,int slot,out string name){
+        return ReadLook(SlotFile(dir,slot),slot,out name);
+    }
+    public Neural ReadLook(string file,int slot,out string name){
+        if(new FileInfo(file).Length>4096)throw new InvalidDataException("预设过大");
+        var lines=File.ReadAllLines(file,new System.Text.UTF8Encoding(false,true));
+        if(lines.Length<2||lines[0]!="FrameWeave.NR.1")throw new InvalidDataException("无法读取此预设");
+        name=SlotName(lines[1],slot);
+        var result=Copy();
+        int i=2;
+        foreach(var f in StyleFields()){
+            string prefix=f.Id+"=";
+            if(i>=lines.Length||!lines[i].StartsWith(prefix,StringComparison.Ordinal))throw new InvalidDataException("预设字段不完整");
+            string text=lines[i++].Substring(prefix.Length);
+            if(text.Length==0||text=="auto")throw new InvalidDataException("预设缺少参数");
+            result[f.Id]=f.Decode(text);
+        }
+        if(i!=lines.Length)throw new InvalidDataException("预设格式不符");
+        result["ShowSkinMask"]=0;
+        return result;
     }
     public int Look(){
         for(int i=0;i<looks.Length;i++){

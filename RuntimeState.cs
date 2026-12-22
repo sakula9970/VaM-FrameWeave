@@ -126,7 +126,7 @@ public sealed partial class FrameWeave {
             int count=DX.nrStatus(0);
             nrState=count>0?"已处理 "+count+" 帧":count<0?"处理失败":"等待处理";
         }
-        return (NativeInput?"原生 NR    ":"神经渲染    ")+nrState+"    /    "+session.Nr["WorkingScale"]+"%";
+        return "NR "+nrState+"  ·  计算 "+session.Nr["WorkingScale"]+"%  ·  强度 "+session.Nr["Intensity"]+"%";
     }
     // Only poll while the panel is visible. A model creation record alone
     // is not evidence that it reached the composition stage.

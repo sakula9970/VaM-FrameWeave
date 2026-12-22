@@ -3,7 +3,7 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 out=here.parent/'dist'
 out.mkdir(exist_ok=True)
-name='FrameWeave-0.2.7-preview-Win64'
+name='FrameWeave-0.2.8-preview-Win64'
 def hash256(b):return hashlib.sha256(b).hexdigest()
 src=(here/'Setup.cs').read_text(encoding='utf8')
 links=[]
@@ -13,8 +13,8 @@ for url,size,digest in re.findall(r'"([^"\n]+/releases/download/[^|]+)\|(\d+)\|(
 assert len(links)==4
 pic=(here/'Panel.png').read_bytes()
 guide=(here/'Guide.html').read_text(encoding='utf8').replace('{{PACKAGES}}',''.join(links)).replace('src="Panel.png"','src="data:image/png;base64,'+base64.b64encode(pic).decode()+'"')
-(out/'FrameWeave-0.2.7-preview-使用教程.html').write_text(guide,encoding='utf8')
-start="""帧织 FrameWeave v0.2.7 预览版 · Windows 64 位
+(out/'FrameWeave-0.2.8-preview-使用教程.html').write_text(guide,encoding='utf8')
+start="""帧织 FrameWeave v0.2.8 预览版 · Windows 64 位
 请先解压整个文件夹，打开“使用教程.html”查看图文教程和第三方组件说明。
 
 1. 先安装 BepInEx 5 x64，确认 VaM 1.22 能以桌面模式启动，再退出游戏。
@@ -31,19 +31,26 @@ start="""帧织 FrameWeave v0.2.7 预览版 · Windows 64 位
 安装或升级时发现 ReShade，请核对来源，选 1 保留、2 停用或 0 取消。旧安装器在线更新不会替换安装器自身，请使用本版 Setup.exe。未知 dxgi.dll 只能备份停用或取消。请勿删除 PluginBackups。
 RX 6000 及更新显卡可以选通用版，在 F10 中选择 FSR 4 实验模式，保存重启。
 3. 首次联网获取并校验约 1.55 GB 运行库。离线模式请将上游原版 ZIP 放进 Setup.exe 旁的 Cache 文件夹。
-4. 已内置实时倍率、启动恢复和 Win10 兼容处理。启动 VaM 后按 F10。首次超分默认关闭。桌面 DX11 下可单独开启帧生成或 NVIDIA 神经渲染，点击“应用并保存”，按面板提示重启游戏。
+4. 已内置实时倍率、启动恢复和 Win10 兼容处理。启动 VaM 后默认按 F10。若与 OFXR 冲突，默认设置下按 Ctrl + Shift + F8 可直接改键。首次超分默认关闭。桌面 DX11 下可单独开启帧生成或 NVIDIA 神经渲染，点击“应用并保存”，按面板提示重启游戏。
 
-安装前会备份同名文件及旧版 VamDlssNr。请保留 PluginBackups 下的安装记录。
+高级设置中可选择渲染相机、录制快捷键，在“DLSS 5 风格”中对比画面与分享预设。详见 DLSS-NR设置指南.txt。
+
+安装时遇到占用会自动重试。按提示关闭相关程序，输入 R 再试。若本版替换文件时意外中断，请保留 PluginBackups 和 .fw- 暂存目录，重新选择相同的游戏目录并按提示输入 R 恢复。恢复完成后再安装。\n安装前会备份同名文件及旧版 VamDlssNr。请保留 PluginBackups 下的安装记录。
 切勿把安装包直接放进 BepInEx 插件目录。请保留原始分发 ZIP，分享时不要包含 Cache、游戏文件或个人设置。
 """
-files={'先读我.txt':start.replace('\n','\r\n').encode('utf-8-sig'),'使用教程.html':guide.encode(),'Setup.exe':(here/'work/Setup.exe').read_bytes()}
+build=here.parent/'.build'
+setup=here/'work/Setup.exe'
+files={'先读我.txt':start.replace('\n','\r\n').encode('utf-8-sig'),'使用教程.html':guide.encode(),'Setup.exe':setup.read_bytes()}
+nr_guide=(here.parent/'docs/nr-guide.md').read_text(encoding='utf8')
+nr_txt=re.sub(r'^#{1,2} ','',nr_guide.replace('**',''),flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
+files['DLSS-NR设置指南.txt']=nr_txt
+(out/'DLSS-NR设置指南.txt').write_bytes(nr_txt)
 for pattern in ('backend/*.h','backend/*.py','backend/*.cpp','backend/*.md','*.cs','*.h','native.cpp',
                 'LICENSE','THIRD_PARTY.md','README.md','OptiScaler.ini','build.ps1','test-settings.ps1',
-                'release/Setup.cs','release/Updates.cs','release/ReShade.cs','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/live-preview.md','docs/release-v0.2.7-preview.md','docs/benchmarks.md'):
+                'release/Setup.cs','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.2.8-preview.md','docs/benchmarks.md'):
     for path in here.parent.glob(pattern):
         files['Source/'+path.relative_to(here.parent).as_posix()]=path.read_bytes()
 # Fixed update layout for installers that already have the v1 dependencies.
-build=here.parent/'.build'
 backend=Path(sys.argv[1]) if len(sys.argv)>1 else build/'LiveBackend/OptiScaler.dll'
 for label,path in [('FrameWeave.dll',build/'FrameWeave.dll'),('WeaveDX.dll',build/'WeaveDX.dll'),('FrameWeaveBackend.dll',backend)]:
     data=path.read_bytes()
