@@ -9,6 +9,31 @@ $original+=[Environment]::NewLine+"[Other]"+[Environment]::NewLine+"Note=KeepMe 
 $ini=[Ini]::new($original)
 $smIni=[Ini]::new($sm)
 $state=[Routes]::Read($ini,$smIni)
+foreach($fg in 0..2){foreach($preset in 0..2){
+    $running=$state.Copy()
+    $running.ChooseFg($fg)
+    $running.Preset=$preset
+    $target=$running.Copy()
+    $target.Preset=($preset+1)%3
+    $running.ApplyLive($target)
+    if($running.RequiresUiLayers($false) -ne ($fg -eq 0 -and $preset -eq 1) -or
+       $running.RequiresUiLayers($true)){throw "Mandatory UI layers fg=$fg preset=$preset"}
+}}
+'Passed DX11 DLSS-G B layer requirement, pending preset and engine guards.'
+foreach($mode in 'Quality','Performance'){foreach($tier in 0..3){
+    $patchIni=[Ini]::new($sm)
+    $patchIni.Put('DLSSG','Mode',$mode)
+    $patchIni.Put('DLSSG','Optimized',"$tier")
+    $r=$state.Copy()
+    $r.ChooseFg(0)
+    $r.Preset=1
+    $r.ChooseInt8(0)
+    $r.Render([Ini]::new($original),$patchIni,$true)
+    if($patchIni.Get('DLSSG','Mode') -cne $mode -or $patchIni.Get('DLSSG','Optimized') -ne "$tier"){
+        throw 'FG kernel settings overwritten'
+    }
+}}
+'Passed preservation of DLSS-G acceleration settings across SR and preset changes.'
 function Assert-Config($route){
     $a=[Ini]::new($original)
     $b=[Ini]::new($sm)
@@ -183,13 +208,22 @@ foreach($engine in 0..2){
     if(!$r.Bridge($false) -or $r.Nr.Look() -ne 2 -or $r.Nr['WorkingScale'] -ne 50 -or $r.Nr['RunBeforeSR'] -ne 0){throw 'Live NR boundaries'}
     if($r.Nr['ShowSkinMask'] -ne 1 -or $r.Nr['WhitePointScale'] -ne 111 -or $r.Nr['MaxRatio'] -ne 250){throw 'Live NR colour'}
     if(!$r.RestartItems($next)){throw 'NR workload missing restart hint'}
+    $v2=$r.Copy()
+    $test=$next.Copy()
+    $test.Nr['Preset']=28
+    $test.Nr['Passes']=3
+    $v2.SetLiveNr(1,$v2.Nr.WithLiveValues($test.Nr,$true))
+    if($v2.Nr['Preset'] -ne 28 -or $v2.Nr['Passes'] -ne 3 -or $v2.Nr['WorkingScale'] -ne 40){throw 'V2 NR workload'}
+    if(!$v2.RestartItems($test)){throw 'V2 NR order is still pending'}
+    $test.Nr['RunBeforeSR']=0
+    if($v2.RestartItems($test)){throw 'V2 NR workload must not request restart'}
     $next.Nr['WorkingScale']=50
     $next.Nr['RunBeforeSR']=0
     if($r.RestartItems($next) -or !$r.Same($next)){throw 'NR style should be live'}
     $r.SetLiveNr(0,$r.Nr)
     if($r.Bridge($false) -ne ($engine -eq 2)){throw 'NR retained bridge'}
 }
-'Passed NR live controls, startup-only workload and bridge routing.'
+'Passed NR live controls, V2 live workload and restart boundaries and bridge routing.'
 
 foreach($engine in 0..2){
     foreach($sr in $false,$true){

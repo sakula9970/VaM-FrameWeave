@@ -16,18 +16,108 @@ def edit(rel, digest, replacements):
         source = source.replace(old, new)
     changes[path] = source
 
+edit('hooks/FG_Hooks.cpp','617f49d27a2c039b5505f81b1c89ea8f64dc9459a9a34149ea84e9d4ad559069',[
+    ('HRESULT FGHooks::FGPresent(', """namespace FrameWeaveBridge { bool Measuring(); void Record(int,double); }
+HRESULT FGHooks::FGPresent("""),
+    ('    // An old XeFG proxy can share this hook with the registered swapchain.',
+     """    const bool weaveMeasure = !(Flags & DXGI_PRESENT_TEST) && FrameWeaveBridge::Measuring();
+    // An old XeFG proxy can share this hook with the registered swapchain."""),
+    ('    if (gameQueue != nullptr)', """    if (weaveMeasure) FrameWeaveBridge::Record(1, Util::MillisecondsNow()-presentStart);
+    if (gameQueue != nullptr)"""),
+    *[(line, """        const auto weaveStart = weaveMeasure ? Util::MillisecondsNow() : 0.0;
+""" + line + f"""
+        if (weaveMeasure) FrameWeaveBridge::Record({stage}, Util::MillisecondsNow()-weaveStart);""")
+      for stage,line in [(0,'        fg->Present();'),
+                         (2,'        StreamlineProxy::ReflexSleep()(*localToken);'),
+                         (3,'        FrameLimit::sleep(fg != nullptr ? fg->IsActive() && !fg->IsPaused() : false);')]]])
 edit('framegen/dlssg/DLSSG_Dx12.cpp','59902ddcced142780b5aa2f74cbbabca45b591141b77c43622b9220ba9d52d8f',[
-    ('#include <magic_enum.hpp>', '#include <magic_enum.hpp>\n#include "LiveDlssg.h"'),
+    ('#include <magic_enum.hpp>', '#include <magic_enum.hpp>\n#include "LiveDlssg.h"\nnamespace FrameWeaveUI { extern thread_local bool fencedTags; }'),
+    ('resourceTag.lifecycle = fResource->validity == FG_ResourceValidity::UntilPresent',
+     'resourceTag.lifecycle = (fResource->validity == FG_ResourceValidity::UntilPresent || FrameWeaveUI::fencedTags)'),
     ('    // If FG Enabled from menu','    FrameWeaveFG::Consume(_maxInterpolationCount);\n\n    // If FG Enabled from menu')])
 edit('with_dx12/dx11_with_dx12_sc.cpp','b81d3e2819d62b13674e20c8590ee3db202c7baaca813ba2a900e69bb0df7ee0',[
-    ('static int scCount = 0;', '#include <FrameWeaveUI.h>\n\nstatic int scCount = 0;'),
-    ('    const bool dx11HudfixPresent =', '''    const bool weaveUI = FrameWeaveUI::Submit(this);
+    ('static int scCount = 0;', '#include <BridgeAsync.h>\n#include <FrameWeaveUI.h>\n#include <BridgeStats.h>\n\nstatic int scCount = 0;'),
+    ('    const bool dx11HudfixPresent =', '''    FrameWeaveBridge::Sample sample;
+    const bool weaveHooked = State::Instance().currentFGSwapchain == _fgSwapChain &&
+                             !FGHooks::IsDx12InteropPresentSC(_fgSwapChain);
+    auto* weaveQueue=weaveHooked && _fg ? _fg->GetCommandQueue() : _dx12CommandQueue;
+    auto& asyncBridge=FrameWeaveAsync::bridge;
+    const bool weaveAsync=asyncBridge.Init(this,weaveQueue,_dx12Device,_dx11Device5);
+    FrameWeaveAsync::Color sharedColor;
+    const bool weaveUI = FrameWeaveUI::Submit(this,weaveQueue,sharedColor);
     const bool dx11HudfixPresent ='''),
     ('    auto result = _fgSwapChain->Present(SyncInterval, ValidPresentFlags(_fgSwapChain, SyncInterval, Flags));',
      '''    FrameWeaveUI::recompose = weaveUI && frameCopied;
+    sample.BeforePresent(_bufferCount);
     auto result = _fgSwapChain->Present(SyncInterval, ValidPresentFlags(_fgSwapChain, SyncInterval, Flags));
-    FrameWeaveUI::recompose = false;'''),
-    ('void Dx11wDx12SC::_ReleaseInteropBackBuffers()\n{','void Dx11wDx12SC::_ReleaseInteropBackBuffers()\n{\n    FrameWeaveUI::Release(this);')])
+    sample.Done(result);
+    FrameWeaveUI::recompose = false;
+    FrameWeaveUI::Presented(SUCCEEDED(result) ? presentQueue : nullptr);
+    asyncBridge.Presented(this);'''),
+    # Unity's DX11 discard chain has one game buffer. Keep its externally visible
+    # index at zero, but rotate two independent, fenced transport slots internally.
+    ('    return _currentFakeIndex;', '    return _bufferCount==1 ? 0 : _currentFakeIndex;'),
+    ('_currentFakeIndex % _bufferCount : 0;', '_currentFakeIndex % std::max<UINT>(2,_bufferCount) : 0;'),
+    ('(_currentFakeIndex + 1) % _bufferCount;', '(_currentFakeIndex + 1) % std::max<UINT>(2,_bufferCount);'),
+    ("""        frameCopied = _RequestSharedBackBuffer(dx11Index) && _WaitForCopyAllocator(_currentFakeIndex) &&
+                      _CopyDx11BackBufferToShared(dx11Index) && _WaitDx11ThenDx12() &&
+                      _CopyDx11SharedToDx12FGBackBuffer(dx11Index);""",
+     """        auto stageColor = [&](bool regions) {
+            bool ready = _RequestSharedBackBuffer(dx11Index);
+            if (!ready && _bufferCount==1 && _currentFakeIndex==1) {
+                _currentFakeIndex=0;
+                ready=_RequestSharedBackBuffer(dx11Index);
+            }
+            return ready && _WaitForCopyAllocator(_currentFakeIndex) &&
+                (asyncBridge.owner!=this || asyncBridge.Writable(_openedDx11BackBuffers[_currentFakeIndex],_dx11Context4)) &&
+                (regions ? sharedColor.Capture(_real,_dx11Context,_sharedDx11BackBufferCopies[_currentFakeIndex])
+                         : _CopyDx11BackBufferToShared(dx11Index));
+        };
+        frameCopied = false;
+        const bool whole=sharedColor.scene==nullptr;
+        const bool staged=weaveAsync && ((!whole && !sharedColor.count) || stageColor(!whole));
+        if (staged) {
+            const auto point=_sharedFenceValue++;
+            if (SUCCEEDED(_dx11Context4->Signal(_dx11Fence,point))) {
+                _dx11Context4->Flush();
+                frameCopied=asyncBridge.Transfer(_fgSwapChain,
+                    _openedDx11BackBuffers[_currentFakeIndex],_dx12SharedFence,point,sharedColor);
+            }
+            if (asyncBridge.stopped) return DXGI_ERROR_DEVICE_REMOVED;
+        }
+        if (!frameCopied)
+            frameCopied=((whole && staged) || stageColor(false)) && _WaitDx11ThenDx12() &&
+                        _CopyDx11SharedToDx12FGBackBuffer(dx11Index);"""),
+    ('bool Dx11wDx12SC::_WaitForCopyQueueIdle()\n{',
+     'bool Dx11wDx12SC::_WaitForCopyQueueIdle()\n{\n    if (!FrameWeaveAsync::Idle(this)) return false;'),
+    *[(name+tail, name+tail.replace('_bufferCount','std::max<UINT>(2,_bufferCount)'))
+      for name in ('_sharedDx11BackBufferCopies','_openedDx11BackBuffers','_sharedBackBufferHandles','_openedDx11BackBufferStates')
+      for tail in ('.size() != _bufferCount)', '.assign(_bufferCount,', '.size() <= index)\n        '+name+'.resize(_bufferCount,')],
+    *[('            '+name+'.resize(_bufferCount,', '            '+name+'.resize(std::max<UINT>(2,_bufferCount),')
+      for name in ('_sharedDx11BackBufferCopies','_openedDx11BackBuffers','_sharedBackBufferHandles','_openedDx11BackBufferStates')],
+    # The caller checks the same slot before writing the shared texture.
+    ('    if (!_WaitForCopyAllocator(copySlot))\n        return false;', '    // Slot and allocator already fenced by Present.'),
+    ('    const auto waitResult = WaitForSingleObject(_copyFenceEvent, 5000);\n    const auto completedAfter',
+     '    FrameWeaveBridge::WaitScope waitScope;\n    const auto waitResult = WaitForSingleObject(_copyFenceEvent, 5000);\n    const auto completedAfter'),
+    ('    if (presentQueue == _dx12CommandQueue)', '    if (presentQueue == _dx12CommandQueue || _copyFence->GetCompletedValue() == _lastInteropCopyFenceValue)'),
+    ('void Dx11wDx12SC::_ReleaseInteropBackBuffers()\n{','void Dx11wDx12SC::_ReleaseInteropBackBuffers()\n{\n    FrameWeaveAsync::Release(this);\n    FrameWeaveUI::Release(this);')])
+edit('inputs/FG/Upscaler_Inputs_Dx11wDx12.cpp','29cced7957084f22c78fe5205bc63b215f7c87a7f46b88077a4c2e0a3a255541',[
+    ('using namespace OptiMath;', """using namespace OptiMath;
+namespace FrameWeaveAsync {
+    bool BeforeWrite(UINT);
+    bool Tag(const Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C&, ID3D12CommandQueue*);
+}"""),
+    ('    // Next slot, the previous ones can still be in use by FG',
+     """    if (!FrameWeaveAsync::BeforeWrite(FgResourceCache.FrameIndex+1)) return false;
+    // Next slot, the previous ones can still be in use by FG"""),
+    ('    const auto frameIndex = fg->GetIndex();', """    const auto frameIndex = fg->GetIndex();
+    const bool weaveDirect = cache==&FgResourceCache && feature->GetUpscalerType()==Upscaler::Reset &&
+        State::Instance().activeFgOutput==FGOutput::DLSSG && !fg->IsPaused() &&
+        fg->GetIndexWillBeDispatched()==frameIndex && !Config::Instance()->FGEnableDepthScale.value_or_default() &&
+        FrameWeaveAsync::Tag(*cache,fg->GetCommandQueue());"""),
+    *[(prefix+'setResource.validity = FG_ResourceValidity::ValidNow;',
+       prefix+'setResource.validity = weaveDirect ? FG_ResourceValidity::UntilPresent : FG_ResourceValidity::ValidNow;')
+      for prefix in ('\n        ','\n            ')]])
 edit('framegen/dlssg/DLSSG_Common.cpp','66a573c5eb6f68776e43caf2c2e11454086844d70454ddf44845f845a35db1d4',[
     ('using namespace DirectX;', '''using namespace DirectX;
 namespace FrameWeaveUI {
@@ -130,10 +220,45 @@ edit('inputs/NVNGX_DLSS_Dx11.cpp','f04b25661dcc58d88ac17b4dbe19fdff982d22d119557
         else if (FrameWeaveInput::mode==2)
             Dx11Contexts[handleId].feature=std::make_unique<FrameWeaveInput::NativeNr>(handleId,InParameters);
         else if (!FeatureProvider_Dx11::GetFeature(upscalerChoice,'''),
+    ('    if (InFeatureID == NVSDK_NGX_Feature_SuperSampling)\n    {\n        Upscaler upscalerChoice',
+     '''    Upscaler weaveRequest = Upscaler::Reset;
+    if (InFeatureID == NVSDK_NGX_Feature_SuperSampling)
+    {
+        Upscaler upscalerChoice'''),
+    ('        if (FrameWeaveInput::mode)\n            LOG_INFO("FrameWeave native input',
+     '''        if (!FrameWeaveInput::mode) weaveRequest=upscalerChoice;
+        if (FrameWeaveInput::mode)
+            LOG_INFO("FrameWeave native input'''),
+    ('    if (deviceContext->ModuleLoaded() && deviceContext->Init(D3D11Device, InDevCtx, InParameters))',
+     '''    const bool weaveDlss=weaveRequest==Upscaler::DLSS || weaveRequest==Upscaler::DLSS_on12;
+    if (weaveDlss && deviceContext->GetUpscalerType()!=weaveRequest) {
+        Config::Instance()->Dx11Upscaler.set_volatile_value(weaveRequest);
+        LOG_ERROR("FrameWeave: requested DLSS unavailable, refusing silent backend change");
+        return NVSDK_NGX_Result_FAIL_FeatureNotSupported;
+    }
+    bool initialized=false;
+    try { initialized=deviceContext->ModuleLoaded() && deviceContext->Init(D3D11Device, InDevCtx, InParameters); }
+    catch (...) {
+        LOG_ERROR("FrameWeave: C++ exception during DX11 feature initialization");
+        return NVSDK_NGX_Result_FAIL_PlatformError;
+    }
+    if (initialized)'''),
     ('    LOG_ERROR("CreateFeature failed");','''    LOG_ERROR("CreateFeature failed");
-    if (FrameWeaveInput::mode) return NVSDK_NGX_Result_Fail;'''),
+    if (weaveDlss || FrameWeaveInput::mode) return NVSDK_NGX_Result_FAIL_PlatformError;'''),
     ('    auto upscaleResult = deviceContext->Evaluate(InDevCtx, InParameters);',
-     '''    auto upscaleResult = deviceContext->Evaluate(InDevCtx, InParameters);
+     '''    bool upscaleResult=false;
+    try { upscaleResult=deviceContext->Evaluate(InDevCtx, InParameters); }
+    catch (...) {
+        if (suppressDx11HudfixTracking) Hudfix_Dx11::SetSkipStatus(false);
+        LOG_ERROR("FrameWeave: C++ exception during DX11 feature evaluation");
+        return NVSDK_NGX_Result_FAIL_PlatformError;
+    }
+    if (!upscaleResult && (deviceContext->GetUpscalerType()==Upscaler::DLSS ||
+                           deviceContext->GetUpscalerType()==Upscaler::DLSS_on12)) {
+        if (suppressDx11HudfixTracking) Hudfix_Dx11::SetSkipStatus(false);
+        LOG_ERROR("FrameWeave: DLSS evaluation failed, retaining original image");
+        return NVSDK_NGX_Result_Fail;
+    }
     if (FrameWeaveInput::mode && (!upscaleResult || deviceContext->GetUpscalerType()!=Upscaler::Reset))
     {
         if (suppressDx11HudfixTracking) Hudfix_Dx11::SetSkipStatus(false);
@@ -149,5 +274,5 @@ edit('upscalers/IFeature_Dx12.cpp','c6efe7142a437ea74065143122fa0135a0c2542e5166
     ('    const bool nrBeforeUpscale =', '    const bool nrBeforeUpscale = upscaler!=Upscaler::Reset &&')])
 for path, source in changes.items():
     path.write_text(source, encoding='utf-8', newline='\n')
-for rel in ['framegen/dlssg/LiveDlssg.h','BootGuard.h','BootVaM.h','FsrVersion.h','FrameWeaveUI.h','LiveNr.h','NativeInput.h']:
+for rel in ['framegen/dlssg/LiveDlssg.h','BootGuard.h','BootVaM.h','FsrVersion.h','FrameWeaveUI.h','BridgeAsync.h','BridgeStats.h','LiveNr.h','NativeInput.h']:
     (base/rel).write_bytes(Path(__file__).with_name(Path(rel).name).read_bytes())

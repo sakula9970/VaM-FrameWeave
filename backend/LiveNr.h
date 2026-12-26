@@ -11,7 +11,9 @@ struct Packet {
     float skinDetail, skinColour, envDetail, envColour, white, ratio;
 };
 static_assert(sizeof(Packet) == 84);
-static Packet slots[16];
+struct PacketV2 { Packet look; int preset, scale, passes; };
+static_assert(sizeof(PacketV2)==96);
+static PacketV2 slots[16];
 static std::atomic<int> state[16], dispatches;
 
 // Publish both dimensions together, not an estimate based on screen resolution.
@@ -31,27 +33,47 @@ extern "C" __declspec(dllexport) int __cdecl FrameWeaveNrStatusV1(int) {
     return FrameWeaveNr::dispatches.load();
 }
 
-extern "C" __declspec(dllexport) int __cdecl FrameWeaveNrSubmitV1(const FrameWeaveNr::Packet* packet, int bytes) {
+static int QueueNr(const FrameWeaveNr::PacketV2& update) {
     using namespace FrameWeaveNr;
-    if (!packet || bytes != sizeof(Packet) || unsigned(packet->engine)>2 ||
+    auto* packet=&update.look;
+    if (unsigned(packet->engine)>2 ||
         unsigned(packet->enabled)>1 || unsigned(packet->style)>2) return -1;
     for (int i=0; i<16; ++i) {
         int empty=0;
         if (!state[i].compare_exchange_strong(empty,1)) continue;
-        slots[i]=*packet;
+        slots[i]=update;
         state[i]=2;
         return i;
     }
     return -1;
 }
+extern "C" __declspec(dllexport) int __cdecl FrameWeaveNrSubmitV1(const FrameWeaveNr::Packet* p,int bytes) {
+    if (!p || bytes!=sizeof(*p)) return -1;
+    return QueueNr({*p,0,0,0});
+}
+extern "C" __declspec(dllexport) int __cdecl FrameWeaveNrSubmitV2(const FrameWeaveNr::PacketV2* p,int bytes) {
+    if (!p || bytes!=sizeof(*p) || p->preset<25 || p->preset>28 ||
+        p->scale<25 || p->scale>200 || p->passes<1 || p->passes>3) return -1;
+    return QueueNr(*p);
+}
 
 extern "C" __declspec(dllexport) void __stdcall FrameWeaveNrApplyV1(int index) {
     using namespace FrameWeaveNr;
     if (unsigned(index)>=16 || state[index]!=2) return;
-    const auto p=slots[index];
+    const auto update=slots[index];
+    const auto& p=update.look;
     state[index]=0;
     auto& c=*Config::Instance();
     const bool enabled=p.enabled!=0;
+    if(update.preset && (c.DlssNrPreset.value_or_default()!=unsigned(update.preset) ||
+       c.DlssNrPasses.value_or_default()!=unsigned(update.passes) ||
+       c.DlssNrWorkingScale.value_or_default()!=update.scale/100.f)) {
+        workSize=0;
+        c.DlssNrPreset.set_volatile_value(unsigned(update.preset));
+        c.DlssNrWorkingScale.set_volatile_value(update.scale/100.f);
+        c.DlssNrPasses.set_volatile_value(unsigned(update.passes));
+        LOG_INFO("FrameWeave NR preset={} scale={}% passes={}",update.preset,update.scale,update.passes);
+    }
     if (enabled!=c.DlssNrEnabled.value_or_default()) {
         // A new feature is created by WeaveDX on the next texture set.
         const auto route=p.engine==0 ? (enabled ? Upscaler::DLSS_on12 : Upscaler::DLSS) :

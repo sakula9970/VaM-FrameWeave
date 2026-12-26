@@ -17,7 +17,11 @@ internal static class DX {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]static extern IntPtr GetModuleHandleW(string name);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate int DlssgCommand(int operation);
-    internal static DlssgCommand dlssgCommand,fsrVersion,uiStatus;
+    internal static DlssgCommand dlssgCommand,fsrVersion,uiStatus,bridgeStats,timing;
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate int CameraInputs(IntPtr motion,IntPtr depth,int w,int h);
+    internal static CameraInputs cameraInputs;
+    internal static bool lean;
     [StructLayout(LayoutKind.Sequential)] internal struct Region {
         internal int left,top,right,bottom;
     }
@@ -28,12 +32,14 @@ internal static class DX {
     internal delegate int UiSource(int slot, IntPtr texture,ref Regions areas);
     internal static UiSource uiSource;
     internal static IntPtr captureUI,nativeInput;
-    // Matches backend/LiveNr.h V1. Model and workload stay at startup values.
+    // LiveNr.h V2 appends three integers to the V1 prefix.
     [StructLayout(LayoutKind.Sequential)] internal struct NrPacket {
         internal int enabled,engine,style,autoMask,protect,showMask,radius;
         internal float intensity,tone,structure,skin,transfer,colour,dark,bright;
         internal float skinDetail,skinColour,envDetail,envColour,white,ratio;
+        internal int preset,scale,passes;
         internal NrPacket(int adapter,int sr,Neural n){
+            preset=n["Preset"];scale=n["WorkingScale"];passes=n["Passes"];
             enabled=adapter;engine=sr;style=n["Style"];autoMask=n["AutoMask"];
             protect=n["SkinProtection"];showMask=n["ShowSkinMask"];radius=n["HaloRadius"];
             intensity=n["Intensity"]*.01f;tone=n["LocalTone"]*.01f;structure=n["LocalStructure"]*.01f;
@@ -48,6 +54,7 @@ internal static class DX {
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate int NrSubmit(ref NrPacket packet,int bytes);
     internal static NrSubmit nrSubmit;
+    internal static bool nrV2,canRecover;
     internal static DlssgCommand nrStatus,nrSize;
     internal static IntPtr nrApply,nrCompare;
     internal static DlssgCommand BootGuard(){
@@ -72,7 +79,7 @@ internal static class DX {
     internal static Submit fw_submit;
     internal static Count fw_count;
     internal static Renderer fw_is_d3d12;
-    internal static Status fw_status;
+    internal static Status fw_status,deviceStatus;
     static T Export<T>(IntPtr m,string name) where T:class{
         var p=GetProcAddress(m,name);
         if(p==IntPtr.Zero)throw new EntryPointNotFoundException(name);
@@ -86,18 +93,27 @@ internal static class DX {
         var m=LoadLibraryW(native);
         if(m==IntPtr.Zero)throw new IOException("WeaveDX load failed");
         fw_submit=Export<Submit>(m,"fw_submit");fw_count=Export<Count>(m,"fw_count");
+        lean=!requireUnityLoad&&GetProcAddress(m,"fw_timing_v1")!=IntPtr.Zero;
+        if(lean&&GetProcAddress(m,"fw_camera_inputs_v1")!=IntPtr.Zero)
+            cameraInputs=Export<CameraInputs>(m,"fw_camera_inputs_v1");
+        canRecover=lean&&GetProcAddress(m,"fw_device_status_v1")!=IntPtr.Zero;
+        if(canRecover)deviceStatus=Export<Status>(m,"fw_device_status_v1");
+        if(lean)timing=Export<DlssgCommand>(m,"fw_timing_v1");
         fw_is_d3d12=Export<Renderer>(m,"fw_is_d3d12");
         fw_status=Export<Status>(m,"fw_status");
         if((fw_is_d3d12()!=0)!=requireUnityLoad)throw new IOException("Unity / WeaveDX renderer mismatch, status=0x"+fw_status().ToString("X2"));
         render=Export<Open>(m,"fw_open")(folder);
         if(render==IntPtr.Zero)throw new IOException("OptiScaler NGX "+(requireUnityLoad?"D3D12":"D3D11")+" entry points missing");
         var opti=GetModuleHandleW("winmm.dll");
+        if(!requireUnityLoad&&opti!=IntPtr.Zero&&GetProcAddress(opti,"FrameWeaveBridgeStatsV1")!=IntPtr.Zero)
+            bridgeStats=Export<DlssgCommand>(opti,"FrameWeaveBridgeStatsV1");
         if(!requireUnityLoad&&opti!=IntPtr.Zero)nativeInput=GetProcAddress(opti,"FrameWeaveNativeInputV1");
         if(!requireUnityLoad && opti!=IntPtr.Zero && GetProcAddress(opti,"FrameWeaveNrSubmitV1")!=IntPtr.Zero &&
            GetProcAddress(opti,"FrameWeaveNrStatusV1")!=IntPtr.Zero){
             nrApply=GetProcAddress(opti,"FrameWeaveNrApplyV1");
             if(nrApply!=IntPtr.Zero){
-                nrSubmit=Export<NrSubmit>(opti,"FrameWeaveNrSubmitV1");
+                nrV2=GetProcAddress(opti,"FrameWeaveNrSubmitV2")!=IntPtr.Zero;
+                nrSubmit=Export<NrSubmit>(opti,nrV2?"FrameWeaveNrSubmitV2":"FrameWeaveNrSubmitV1");
                 nrStatus=Export<DlssgCommand>(opti,"FrameWeaveNrStatusV1");
                 nrCompare=GetProcAddress(opti,"FrameWeaveNrCompareV1");
                 if(GetProcAddress(opti,"FrameWeaveNrSizeV1")!=IntPtr.Zero)
@@ -123,7 +139,7 @@ public sealed class WeavePresent:MonoBehaviour{
     void OnRenderImage(RenderTexture src,RenderTexture dst){
         if(source!=null)source.FinishCamera();
         Graphics.Blit(image==null?src:image,dst);
-        if(source!=null)source.CaptureOverlayBase(dst);
+        if(source!=null){source.CaptureOverlayBase(dst);source.EndTiming();}
     }
 }
 // Cache only VaM's own desktop controls. Do not tag an entire canvas or
@@ -334,7 +350,7 @@ public sealed class WeaveCamera:MonoBehaviour{
     internal Camera Source {get{return cam;}}
     internal bool Recent {get{return submittedFrame>=0&&Time.frameCount-submittedFrame<=3;}}
     internal string InputInfo {
-        get{return !Recent?"等待采样":"深度 "+(hasDepth?"已获取":"缺失")+"     运动矢量 "+(hasMotion?"已获取":"缺失")+
+        get{return !Recent?"等待采样":sharpOnly?"独立锐化 · 已跳过深度和运动矢量":"深度 "+(hasDepth?"已获取":"缺失")+"     运动矢量 "+(hasMotion?"已获取":"缺失")+
             "     图像效果 "+effectCount+"     命令缓冲 "+lastBuffers;}
     }
     bool hasDepth,hasMotion;
@@ -349,17 +365,18 @@ public sealed class WeaveCamera:MonoBehaviour{
     bool checkTargets;
     float lastFov;
     void OnApplicationFocus(bool focused){if(focused)checkTargets=true;}
+    bool direct,sharpOnly,profileFrame,cameraInputs;
+    bool NativeFg {get{return direct&&nativeInput&&!sharpOnly&&owner.Dlssg&&!owner.NvidiaNr&&owner.Strength<=0;}}
+    static bool Lost(RenderTexture tex){return !tex||!tex.IsCreated();}
     bool TargetsLost(){
-        if(!scene||!scene.IsCreated()||!color||!color.IsCreated()||!mv||!mv.IsCreated()||
-           !z||!z.IsCreated()||!up||!up.IsCreated()||!sharp||!sharp.IsCreated())return true;
+        if(Lost(scene)||(!direct&&Lost(color))||(frame.motion!=IntPtr.Zero&&(Lost(mv)||Lost(z)))||
+           (frame.result!=frame.color&&Lost(up))||(frame.finalTex!=IntPtr.Zero&&Lost(sharp)))return true;
         if(!checkTargets)return false;
         checkTargets=false;
         reset=3;
-        // GetNativeTexturePtr can synchronize with the render thread. Only
-        // revalidate cached native handles after the window regains focus.
-        return color.GetNativeTexturePtr()!=frame.color||mv.GetNativeTexturePtr()!=frame.motion||
-            z.GetNativeTexturePtr()!=frame.depth||up.GetNativeTexturePtr()!=frame.result||
-            sharp.GetNativeTexturePtr()!=frame.finalTex;
+        return (direct?scene:color).GetNativeTexturePtr()!=frame.color||
+            (frame.motion!=IntPtr.Zero&&(mv.GetNativeTexturePtr()!=frame.motion||z.GetNativeTexturePtr()!=frame.depth))||
+            (up&&up.GetNativeTexturePtr()!=frame.result)||(sharp&&sharp.GetNativeTexturePtr()!=frame.finalTex);
     }
     Matrix4x4 jittered;
     // A matrix assignment puts Unity into manual projection mode. Only
@@ -505,7 +522,7 @@ public sealed class WeaveCamera:MonoBehaviour{
         // on the very first render so a camera cut cannot lose a submission.
         if(finalColor&&owner.Active){
             try{
-                RequestDepth();
+                if(finalColor&&DX.lean&&owner.Quality<0)ReleaseDepth();else RequestDepth();
                 presenter.depth=cam.depth+.25f;
                 presenter.enabled=true;
                 // On the first render Unity allocates depth before OnPreCull.
@@ -538,7 +555,7 @@ public sealed class WeaveCamera:MonoBehaviour{
         // Rebuild() still validates size, quality, MSAA, native input and NR.
         if(next&&scene&&!next.scene&&failures==0&&DX.fw_count(3)==0){
             next.scene=scene;next.color=color;next.mv=mv;next.z=z;next.up=up;next.sharp=sharp;
-            next.frame=frame;next.gameSamples=gameSamples;next.nativeInput=nativeInput;
+            next.frame=frame;next.gameSamples=gameSamples;next.nativeInput=nativeInput;next.direct=direct;next.sharpOnly=sharpOnly;
             next.serial=serial;next.checkTargets=true;
             next.baseSr=DX.fw_count(0);next.baseSharp=DX.fw_count(1);
             scene=color=mv=z=up=sharp=null;
@@ -563,15 +580,28 @@ public sealed class WeaveCamera:MonoBehaviour{
         // Unity resolves the game's MSAA before OnRenderImage. Keep the
         // post-effects destination single-sampled for CopyTexture and NGX.
         scene=Make(w,h,RenderTextureFormat.ARGBHalf,false,24);
-        color=Make(w,h,RenderTextureFormat.ARGBHalf,false);
-        mv=Make(w,h,RenderTextureFormat.RGHalf,false);
-        z=Make(w,h,RenderTextureFormat.RFloat,false);
-        up=Make(ow,oh,RenderTextureFormat.ARGBHalf,true);
-        sharp=Make(ow,oh,RenderTextureFormat.ARGBHalf,true);
-        frame=new DX.Frame{w=w,h=h,ow=ow,oh=oh,q=q,nr=owner.NvidiaNr?1:0,color=color.GetNativeTexturePtr(),motion=mv.GetNativeTexturePtr(),
-            depth=z.GetNativeTexturePtr(),result=up.GetNativeTexturePtr(),finalTex=sharp.GetNativeTexturePtr()};
+        // DX11 submits after the last image effect, from a separate presenter.
+        // Native11 treats identical input/output as read-only. NR and SR need a writable output.
+        bool lean=finalColor&&DX.lean;
+        sharpOnly=lean&&q<0;
+        bool passthrough=lean&&nativeInput&&!owner.NvidiaNr;
+        direct=passthrough||sharpOnly;
+        // With DX11 DLSS a non-UAV color input can yield a cropped output
+        // after a quality switch even when NGX reports success. Keep the
+        // existing full-frame copy and change only the texture bind flags.
+        if(!direct)color=Make(w,h,RenderTextureFormat.ARGBHalf,owner.DlssColorUav&&!nativeInput);
+        if(!sharpOnly&&!(NativeFg&&DX.cameraInputs!=null)){
+            mv=Make(w,h,RenderTextureFormat.RGHalf,false);
+            z=Make(w,h,RenderTextureFormat.RFloat,false);
+        }
+        if(!direct)up=Make(ow,oh,RenderTextureFormat.ARGBHalf,true);
+        if(!lean||owner.Strength>0)sharp=Make(ow,oh,RenderTextureFormat.ARGBHalf,true);
+        IntPtr src=(direct?scene:color).GetNativeTexturePtr();
+        frame=new DX.Frame{w=w,h=h,ow=ow,oh=oh,q=q,nr=owner.NvidiaNr?1:0,color=src,
+            motion=mv?mv.GetNativeTexturePtr():IntPtr.Zero,depth=z?z.GetNativeTexturePtr():IntPtr.Zero,
+            result=up?up.GetNativeTexturePtr():src,finalTex=sharp?sharp.GetNativeTexturePtr():IntPtr.Zero};
         baseSr=DX.fw_count(0);baseSharp=DX.fw_count(1);reset=3;
-        owner.Report("Camera "+cam.name+" "+w+"x"+h+" -> "+ow+"x"+oh+" mode="+(nativeInput?"native":q.ToString())+" gameMSAA="+gameSamples);
+        owner.Report("Camera "+cam.name+" "+w+"x"+h+" -> "+ow+"x"+oh+" mode="+(nativeInput?"native":q.ToString())+" gameMSAA="+gameSamples+" direct="+direct+" vectors="+(!sharpOnly)+" up="+(up!=null)+" sharp="+(sharp!=null));
     }
     void Retire(){
         StopOverlay();
@@ -612,7 +642,7 @@ public sealed class WeaveCamera:MonoBehaviour{
         int samples=finalColor&&cam.allowMSAA&&cam.actualRenderingPath==RenderingPath.Forward?
             Mathf.Max(1,QualitySettings.antiAliasing):1;
         if(gameSamples!=samples||w!=frame.w||h!=frame.h||ow!=frame.ow||oh!=frame.oh||q!=frame.q||
-            frame.nr!=(owner.NvidiaNr?1:0)||nativeInput!=owner.NativeInput||TargetsLost())Rebuild(w,h,ow,oh,q,samples);
+            frame.nr!=(owner.NvidiaNr?1:0)||nativeInput!=owner.NativeInput||(finalColor&&DX.lean&&(sharp!=null)!=(owner.Strength>0))||TargetsLost())Rebuild(w,h,ow,oh,q,samples);
     }
     void OnPreCull(){
         Restore();presenter.enabled=false;
@@ -626,7 +656,7 @@ public sealed class WeaveCamera:MonoBehaviour{
             EnsureTargets(ow,oh,q);
             int w=frame.w,h=frame.h;
             float s=q<0?1f:Ratios[q];
-            RequestDepth();
+            if(finalColor&&DX.lean&&owner.Quality<0)ReleaseDepth();else RequestDepth();
             ReadProjection(ow,oh);
             // DLSS-G can briefly report zero while rebuilding after a toggle.
             // Avoid switching panels for a single frame during that transition.
@@ -651,38 +681,96 @@ public sealed class WeaveCamera:MonoBehaviour{
         }catch(Exception ex){Fail(ex);}
     }
     void Fail(Exception e){hud.Restore();failures++;Restore();owner.Report("Render error "+e);}
+    bool CameraTexture(RenderTexture rt,RenderTextureFormat format){
+        return rt&&rt.IsCreated()&&rt.width==frame.w&&rt.height==frame.h&&rt.format==format&&
+            rt.dimension==TextureDimension.Tex2D&&rt.antiAliasing==1&&!rt.useMipMap;
+    }
+    bool TryCameraInputs(RenderTexture dst,Texture velocity,Texture depth,out IntPtr m,out IntPtr d){
+        m=d=IntPtr.Zero;
+        if(!NativeFg||DX.cameraInputs==null||dst!=scene||effectCount!=0||cam.commandBufferCount!=0||
+           !CameraTexture(velocity as RenderTexture,RenderTextureFormat.RGHalf)||
+           !CameraTexture(depth as RenderTexture,RenderTextureFormat.Depth))return false;
+        // Temporary camera surfaces can be recycled between frames, even with the same Unity ID.
+        m=velocity.GetNativeTexturePtr();
+        d=depth.GetNativeTexturePtr();
+        return DX.cameraInputs(m,d,frame.w,frame.h)!=0;
+    }
+    void StageInputs(Texture velocity,Texture depth){
+        // Allocate on first fallback. Reuse until the camera targets are retired.
+        if(!mv)mv=Make(frame.w,frame.h,RenderTextureFormat.RGHalf,false);
+        if(!z)z=Make(frame.w,frame.h,RenderTextureFormat.RFloat,false);
+        if(frame.motion==IntPtr.Zero||frame.depth==IntPtr.Zero){
+            frame.motion=mv.GetNativeTexturePtr();
+            frame.depth=z.GetNativeTexturePtr();
+        }
+        CopyInput(velocity,mv);
+        CopyInput(depth,z);
+    }
     void OnRenderImage(RenderTexture src,RenderTexture dst){
         if(!redirected || src.width!=frame.w || src.height!=frame.h){
             Graphics.Blit(src,dst);Restore();return;
         }
+        bool written=false;
         try{
-            Texture velocity=Shader.GetGlobalTexture(motionID),depth=Shader.GetGlobalTexture(depthID);
-            Graphics.Blit(velocity==null?Texture2D.blackTexture:velocity,mv);
-            Graphics.Blit(depth==null?Texture2D.blackTexture:depth,z);
-            hasDepth=depth!=null;hasMotion=velocity!=null;
-            if(submittedFrame<0)owner.Report("Inputs depth="+hasDepth+" motion="+hasMotion+" camera="+cam.name);
-            // Depth and motion belong to the selected world camera. Its color is still being
-            // processed by later OnRenderImage and AfterImageEffects passes.
-            if(finalColor)pendingFrame=Time.frameCount;
-            else SubmitImage(src);
+            profileFrame=finalColor&&DX.lean&&owner.MeasureGpu&&(serial&3)==0;
+            if(profileFrame)GL.IssuePluginEvent(DX.render,17);
+            IntPtr m=IntPtr.Zero,d=IntPtr.Zero;
+            bool immediate=false;
+            if(!sharpOnly){
+                Texture velocity=Shader.GetGlobalTexture(motionID),depth=Shader.GetGlobalTexture(depthID);
+                hasDepth=depth!=null;hasMotion=velocity!=null;
+                immediate=TryCameraInputs(dst,velocity,depth,out m,out d);
+                if(!immediate)StageInputs(velocity,depth);
+                if(submittedFrame<0||cameraInputs!=immediate){
+                    cameraInputs=immediate;
+                    owner.Report("Inputs depth="+hasDepth+" motion="+hasMotion+" camera="+cam.name+" directInputs="+immediate);
+                }
+            }else cameraInputs=hasDepth=hasMotion=false;
+            if(profileFrame)GL.IssuePluginEvent(DX.render,18);
+            if(finalColor){
+                pendingFrame=Time.frameCount;
+                // Queue consumption before Unity recycles camera inputs. The presenter
+                // still owns restore, UI capture and output. Effects use deferred submission.
+                if(immediate){
+                    Graphics.Blit(src,dst);
+                    written=true;
+                    SubmitImage(scene,m,d);
+                }
+            }else SubmitImage(src);
         }catch(Exception ex){Fail(ex);}
         finally{
-            Graphics.Blit(src,dst);
+            if(!written)Graphics.Blit(src,dst);
             if(pendingFrame<0)Restore();
         }
+    }
+    void CopyInput(Texture input,RenderTexture dst){
+        var rt=input as RenderTexture;
+        // Unity depth/stencil, MSAA, scaled or array inputs require a shader conversion.
+        if(finalColor&&rt&&rt.IsCreated()&&rt.width==dst.width&&rt.height==dst.height&&
+           rt.dimension==dst.dimension&&rt.format==dst.format&&rt.antiAliasing==1&&
+           !rt.useMipMap&&rt!=dst&&
+           (rt.sRGB==dst.sRGB||(NativeFg&&dst==mv&&rt.format==RenderTextureFormat.RGHalf)))
+            Graphics.CopyTexture(rt,dst);
+        else Graphics.Blit(input==null?Texture2D.blackTexture:input,dst);
+    }
+    internal void EndTiming(){
+        if(profileFrame){GL.IssuePluginEvent(DX.render,19);profileFrame=false;}
     }
     internal void FinishCamera(){
         if(pendingFrame<0)return;
         try{
-            if(pendingFrame==Time.frameCount&&redirected&&cam.targetTexture==scene&&owner&&owner.Active)
+            if(!cameraInputs&&pendingFrame==Time.frameCount&&redirected&&cam.targetTexture==scene&&owner&&owner.Active)
                 SubmitImage(scene);
         }catch(Exception ex){Fail(ex);}
         finally{Restore();}
     }
-    void SubmitImage(RenderTexture input){
+    void SubmitImage(RenderTexture input,IntPtr motion=default(IntPtr),IntPtr depth=default(IntPtr)){
         // Avoid leaving color bound as an RTV when RCAS immediately reads it.
-        if(finalColor)Graphics.CopyTexture(input,color);
-        else Graphics.Blit(input,color);
+        if(!direct){
+            if(finalColor)Graphics.CopyTexture(input,color);
+            else Graphics.Blit(input,color);
+        }
+        var original=direct?scene:color;
         frame.jx=-jitterX;frame.jy=-jitterY;
         frame.dlssg=owner.Dlssg?1:0;frame.amount=owner.Strength;frame.autoExp=nativeInput||owner.Exposure?1:0;
         if(frame.model!=owner.SelectedPreset){
@@ -693,19 +781,21 @@ public sealed class WeaveCamera:MonoBehaviour{
         if(reset>0)reset--;
         int slot=serial++&15;
         int code=DX.fw_count(3);
-        if(DX.fw_submit(slot,ref frame)!=0){
+        DX.Frame submission=frame;
+        if(motion!=IntPtr.Zero){submission.motion=motion;submission.depth=depth;}
+        if(DX.fw_submit(slot,ref submission)!=0){
             submittedFrame=Time.frameCount;
             if(nativeInput)GL.IssuePluginEvent(DX.nativeInput,frame.nr==1?2:1);
             try{GL.IssuePluginEvent(DX.render,slot);}
             finally{if(nativeInput)GL.IssuePluginEvent(DX.nativeInput,0);}
             GL.InvalidateState();
             if(code==0 && serial>2){
-                if((showNative&&!nativeInput)||(nativeInput&&frame.nr==0&&frame.amount<=0))display.image=color;
+                if((showNative&&!nativeInput)||(nativeInput&&frame.nr==0&&frame.amount<=0))display.image=original;
                 else if(frame.amount>0 && DX.fw_count(1)>baseSharp && DX.fw_count(4)==0)display.image=sharp;
-                else if(frame.q>=0 && DX.fw_count(0)>baseSr)display.image=up;
-                else display.image=color;
-            }else display.image=color;
-        }else display.image=color;
+                else if(up&&frame.q>=0 && DX.fw_count(0)>baseSr)display.image=up;
+                else display.image=original;
+            }else display.image=original;
+        }else display.image=original;
     }
     void OnDisable(){
         StopOverlay();nextCheck=0;

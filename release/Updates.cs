@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 partial class Setup {
     const string Repo="sakula9970/VaM-FrameWeave";
-    const string LocalTag="v0.2.8-preview";
+    const string LocalTag="v0.2.9-preview";
     public sealed class Asset {
         public string name {get;set;}
         public string digest {get;set;}
@@ -56,22 +56,31 @@ partial class Setup {
         string path=Join(root,Receipt);CheckLinks(path);
         return File.Exists(path)&&new FileInfo(path).Length==64&&File.ReadAllText(path)==hash;
     }
-    static readonly string[] Core={Plugin+"/FrameWeave.dll",Plugin+"/WeaveDX.native",Native,"winmm.dll"};
-    static readonly string[] Resources={"FrameWeave.dll","WeaveDX.dll","WeaveDX.dll","FrameWeaveBackend.dll"};
+    const string Monitor=Plugin+"/PresentMon.exe",MonitorLicense=Plugin+"/PresentMon-LICENSE.txt";
+    const string MonitorHash="809c339627136cb618b1c702a330045614d90bed42a9a4c74f0d817d8142845a";
+    // Upgrades from builds predating the monitor must work without either file.
+    static readonly string[] RequiredCore={Plugin+"/FrameWeave.dll",Plugin+"/WeaveDX.native",Native,"winmm.dll"};
+    static readonly string[] Core=RequiredCore.Concat(new[]{Monitor,MonitorLicense}).ToArray();
+    static readonly string[] Resources={"FrameWeave.dll","WeaveDX.dll","WeaveDX.dll","FrameWeaveBackend.dll","PresentMon.exe","PresentMon-LICENSE.txt"};
+    static void CheckMonitor(string stage){
+        if(Hash(Join(stage,Monitor))!=MonitorHash)
+            throw new IOException("PresentMon 校验失败。请使用与插件配套的最新完整安装器。");
+    }
     static void ExtractUpdate(string zip,Release release,string stage){
         var asset=release.Package();
         if(new FileInfo(zip).Length!=asset.size||"sha256:"+Hash(zip)!=asset.digest)
             throw new IOException("更新包校验失败，未替换任何文件。");
         using(var z=ZipFile.OpenRead(zip)){
-            // Only accept the three fixed payloads, never extract arbitrary archive paths.
+            // Only accept fixed payloads, never extract arbitrary archive paths.
             for(int i=0;i<Core.Length;i++){
                 var path=Path.GetFileNameWithoutExtension(asset.name)+"/Payload/v1/"+Resources[i];
                 var item=z.Entries.SingleOrDefault(e=>e.FullName==path);
-                if(item==null||item.Length<1024||item.Length>134217728)
+                if(item==null||item.Length<(Core[i]==MonitorLicense?256:1024)||item.Length>134217728)
                     throw new IOException("此发行版需要完整安装，请使用对应版本的安装器。");
                 Write(stage,Core[i],item.Open());
             }
         }
+        CheckMonitor(stage);
         var plugin=AssemblyName.GetAssemblyName(Join(stage,Core[0]));
         if(plugin.Name!="FrameWeave"||plugin.Version.ToString(3)!=Rank(release.tag_name).ToString(3))
             throw new IOException("插件版本与发行标签不一致");
@@ -80,6 +89,7 @@ partial class Setup {
         if(release==null){
             for(int i=0;i<Core.Length;i++)
                 Write(stage,Core[i],Assembly.GetExecutingAssembly().GetManifestResourceStream(Resources[i]));
+            CheckMonitor(stage);
             File.WriteAllText(Join(stage,Receipt),Hash(Join(stage,"winmm.dll")));
             return;
         }
@@ -95,7 +105,11 @@ partial class Setup {
     static void Upgrade(string root,Release release,RsPlan rs){
         if(!File.Exists(Join(root,"VaM.exe"))||!Directory.Exists(Join(root,"VaM_Data")))throw new IOException("请选择 VaM 目录");
         CheckGame(root);
-        foreach(string rel in Core.Concat(new[]{"OptiScaler.ini","dlssg_sm86.ini","OptiScaler/amd_fidelityfx_upscaler_dx12.dll","OptiScaler/amd_fidelityfx_loader_dx12.dll"})){
+        foreach(string rel in new[]{Monitor,MonitorLicense}){
+            string file=Join(root,rel);CheckLinks(file);
+            if(Directory.Exists(file))throw new IOException("同名目录占用文件位置，请先检查 "+rel);
+        }
+        foreach(string rel in RequiredCore.Concat(new[]{"OptiScaler.ini","dlssg_sm86.ini","OptiScaler/amd_fidelityfx_upscaler_dx12.dll","OptiScaler/amd_fidelityfx_loader_dx12.dll"})){
             var path=Join(root,rel);CheckLinks(path);
             if(!File.Exists(path))throw new IOException("安装不完整，请用完整安装方案恢复 "+rel);
         }
@@ -106,6 +120,7 @@ partial class Setup {
             throw new IOException("已安装更高版本，取消降级。");
         CheckProxies(root,rs);
         if(release==null&&!rs.Changes&&Core.Select((rel,i)=>{
+            if(!File.Exists(Join(root,rel)))return false;
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(Resources[i]))
             using(var sha=System.Security.Cryptography.SHA256.Create())
                 return Hash(Join(root,rel))==BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();

@@ -3,7 +3,7 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 out=here.parent/'dist'
 out.mkdir(exist_ok=True)
-name='FrameWeave-0.2.8-preview-Win64'
+name='FrameWeave-0.2.9-preview-Win64'
 def hash256(b):return hashlib.sha256(b).hexdigest()
 src=(here/'Setup.cs').read_text(encoding='utf8')
 links=[]
@@ -13,8 +13,8 @@ for url,size,digest in re.findall(r'"([^"\n]+/releases/download/[^|]+)\|(\d+)\|(
 assert len(links)==4
 pic=(here/'Panel.png').read_bytes()
 guide=(here/'Guide.html').read_text(encoding='utf8').replace('{{PACKAGES}}',''.join(links)).replace('src="Panel.png"','src="data:image/png;base64,'+base64.b64encode(pic).decode()+'"')
-(out/'FrameWeave-0.2.8-preview-使用教程.html').write_text(guide,encoding='utf8')
-start="""帧织 FrameWeave v0.2.8 预览版 · Windows 64 位
+(out/'FrameWeave-0.2.9-preview-使用教程.html').write_text(guide,encoding='utf8')
+start="""帧织 FrameWeave v0.2.9 预览版 · Windows 64 位
 请先解压整个文件夹，打开“使用教程.html”查看图文教程和第三方组件说明。
 
 1. 先安装 BepInEx 5 x64，确认 VaM 1.22 能以桌面模式启动，再退出游戏。
@@ -27,11 +27,16 @@ start="""帧织 FrameWeave v0.2.8 预览版 · Windows 64 位
    6  离线安装或升级，只用本地文件。新装需准备运行库缓存。
    7  可选镜像或 HTTP 代理。回车使用第三方 gh-proxy.com，或输入自己的地址，再选 5 更新或选 1、2、3 安装。
    8  仅检测 ReShade，不写入游戏目录
+   9  独立 GPU 自检，无需启动游戏
 镜像只负责传输文件，版本和更新包校验值仍由 GitHub API 提供。无法检查版本时使用当前安装包。
 安装或升级时发现 ReShade，请核对来源，选 1 保留、2 停用或 0 取消。旧安装器在线更新不会替换安装器自身，请使用本版 Setup.exe。未知 dxgi.dll 只能备份停用或取消。请勿删除 PluginBackups。
 RX 6000 及更新显卡可以选通用版，在 F10 中选择 FSR 4 实验模式，保存重启。
 3. 首次联网获取并校验约 1.55 GB 运行库。离线模式请将上游原版 ZIP 放进 Setup.exe 旁的 Cache 文件夹。
 4. 已内置实时倍率、启动恢复和 Win10 兼容处理。启动 VaM 后默认按 F10。若与 OFXR 冲突，默认设置下按 Ctrl + Shift + F8 可直接改键。首次超分默认关闭。桌面 DX11 下可单独开启帧生成或 NVIDIA 神经渲染，点击“应用并保存”，按面板提示重启游戏。
+
+选 9 独立检测默认 DX11 设备、DLSS 和 NVIDIA NR，无需启动游戏。使用已安装文件或 Cache 内的配套依赖，不检测帧生成。
+本版安装器已内置 Intel PresentMon 2.6.1 x64 和许可。已安装用户用本版 Setup.exe 选 6 即可补装，原依赖包不变。
+F10 → 高级设置 → 性能监控 → 开始监控。仅点击「实测 30 秒」时启动 PresentMon 并请求管理员权限。详见性能监控指南.txt。
 
 高级设置中可选择渲染相机、录制快捷键，在“DLSS 5 风格”中对比画面与分享预设。详见 DLSS-NR设置指南.txt。
 
@@ -45,14 +50,19 @@ nr_guide=(here.parent/'docs/nr-guide.md').read_text(encoding='utf8')
 nr_txt=re.sub(r'^#{1,2} ','',nr_guide.replace('**',''),flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
 files['DLSS-NR设置指南.txt']=nr_txt
 (out/'DLSS-NR设置指南.txt').write_bytes(nr_txt)
-for pattern in ('backend/*.h','backend/*.py','backend/*.cpp','backend/*.md','*.cs','*.h','native.cpp',
+monitor=(here.parent/'docs/performance-monitor.md').read_text(encoding='utf8')
+files['性能监控指南.txt']=re.sub(r'^#{1,2} ','',monitor,flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
+for pattern in ('docs/performance-monitor.md','docs/presentation.md','tests/MonitorTests.cs','release/PresentMon-LICENSE.txt','backend/*.h','backend/*.py','backend/*.cpp','backend/*.md','*.cs','*.h','native.cpp',
                 'LICENSE','THIRD_PARTY.md','README.md','OptiScaler.ini','build.ps1','test-settings.ps1',
-                'release/Setup.cs','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.2.8-preview.md','docs/benchmarks.md'):
+                'release/Setup.cs','release/GpuCheck.cs','release/GpuProbe.cpp','release/ProbeNR.sha256','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/test_presentmon.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.2.9-preview.md','docs/benchmarks.md'):
     for path in here.parent.glob(pattern):
         files['Source/'+path.relative_to(here.parent).as_posix()]=path.read_bytes()
 # Fixed update layout for installers that already have the v1 dependencies.
 backend=Path(sys.argv[1]) if len(sys.argv)>1 else build/'LiveBackend/OptiScaler.dll'
-for label,path in [('FrameWeave.dll',build/'FrameWeave.dll'),('WeaveDX.dll',build/'WeaveDX.dll'),('FrameWeaveBackend.dll',backend)]:
+present=Path(sys.argv[2]) if len(sys.argv)>2 else build/'PresentMon.exe'
+if hash256(present.read_bytes()) not in (here/'Updates.cs').read_text(encoding='utf8'):
+    raise RuntimeError('Unrecognized PresentMon CLI')
+for label,path in [('PresentMon.exe',present),('PresentMon-LICENSE.txt',here/'PresentMon-LICENSE.txt'),('FrameWeave.dll',build/'FrameWeave.dll'),('WeaveDX.dll',build/'WeaveDX.dll'),('FrameWeaveBackend.dll',backend)]:
     data=path.read_bytes()
     if data not in files['Setup.exe']:raise RuntimeError('Stale installer resource: '+label)
     files['Payload/v1/'+label]=data

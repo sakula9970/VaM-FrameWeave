@@ -32,6 +32,7 @@ using Tex=ID3D11Texture2D;
 template<class T>void drop(T*& x){if(x){x->Release();x=nullptr;}}
 static ID3D11Device* dev;
 static ID3D11DeviceContext* ctx;
+#include "GpuTiming.h"
 static ID3D11ComputeShader* sharpen;
 static ID3D11Buffer* constants;
 static HMODULE shaderCompilerModule;
@@ -85,11 +86,33 @@ static volatile LONG d3d12InterfaceVersions;
 static ID3D12Device* dev12;
 static ID3D12CommandQueue* queue12;
 static bool renderer12;
-struct Frame{
-    Tex *color,*motion,*depth,*result,*finalTex;
-    int w,h,ow,oh,q,model,reset,autoExp;
-    float jx,jy,amount,dt; int dlssg,nr;
-};
+#include "Frame.h"
+static volatile LONG deviceFault,recoverySerial;
+API int fw_device_status_v1(){return deviceFault;}
+static bool healthy(){
+    if(!deviceFault && dev)deviceFault=dev->GetDeviceRemovedReason();
+    if(!deviceFault)return true;
+    error=deviceFault;
+    return false;
+}
+// Camera RenderTextures are owned by Unity. Validate the actual DX11 resources
+// before bypassing the persistent, format-converted input textures.
+static bool cameraTexture(IUnknown* ptr,U w,U h,bool depth){
+    Tex* texture=nullptr;
+    if(!ptr||FAILED(ptr->QueryInterface(__uuidof(Tex),(void**)&texture)))return false;
+    D3D11_TEXTURE2D_DESC d={};
+    texture->GetDesc(&d);
+    bool sameInterface=ptr==static_cast<IUnknown*>(texture);
+    texture->Release();
+    if(!sameInterface||d.Width!=w||d.Height!=h||d.SampleDesc.Count!=1||
+       d.MipLevels!=1||d.ArraySize!=1||d.MiscFlags||!(d.BindFlags&D3D11_BIND_SHADER_RESOURCE))return false;
+    // DepthTransfer_Dx11 writes packed depth directly into the shared R32_FLOAT surface.
+    return depth?(d.Format==DXGI_FORMAT_R32G8X24_TYPELESS||d.Format==DXGI_FORMAT_R24G8_TYPELESS):
+                 (d.Format==DXGI_FORMAT_R16G16_TYPELESS||d.Format==DXGI_FORMAT_R16G16_FLOAT);
+}
+API int fw_camera_inputs_v1(IUnknown* motion,IUnknown* depth,U w,U h){
+    return !renderer12&&cameraTexture(motion,w,h,false)&&cameraTexture(depth,w,h,true);
+}
 static Frame frames[16], active;
 static SRWLOCK lock=SRWLOCK_INIT;
 // Contrast-adaptive five-tap sharpen with RCAS's min/max lobe bounds.
@@ -203,7 +226,8 @@ static bool run(Frame f){
     if(!handle){
         if(!params && !check(alloc(&params)))return false;
         creation(f);
-        if(!check(create(ctx,1,params,&handle))||!handle)return false;
+        if(!check(create(ctx,1,params,&handle)))return false;
+        if(!handle){error=LONG(0xBAD00000u);return false;}
     }
     Tex* destination=f.result;
     if(f.nr){
@@ -223,7 +247,7 @@ static bool run(Frame f){
 }
 #include "Backend12.h"
 static void __stdcall deviceEvent(UnityGfxDeviceEventType eventType){
-    if(eventType==kUnityGfxDeviceEventShutdown){if(renderer12)clear12();dev12=nullptr;queue12=nullptr;return;}
+    if(eventType==kUnityGfxDeviceEventShutdown){GpuTime::release();if(renderer12)clear12();dev12=nullptr;queue12=nullptr;return;}
     if(eventType==kUnityGfxDeviceEventInitialize)InterlockedIncrement(&deviceInitCalled);
     if(unityGraphics){renderer12=unityGraphics->GetRenderer()==kUnityGfxRendererD3D12;
         if(renderer12&&unityInterfaces){
@@ -251,27 +275,44 @@ extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API UnityPluginUnload(){
     if(renderer12)clear12();unityD3d12v5=nullptr;dev12=nullptr;queue12=nullptr;unityGraphics=nullptr;unityInterfaces=nullptr;
 }
 static void __stdcall process(int slot){
+    if(slot==21 && !renderer12){
+        if(healthy()){
+            GpuTime::invalidate();clear();error=sharpError=0;
+        }
+        InterlockedIncrement(&recoverySerial);
+        return;
+    }
     if(slot==16){
         // OnApplicationQuit only. Release our feature and resources, leave
         // global NGX teardown to the proxy on process exit.
         quitting=true;
         if(renderer12){clear12();return;}
-        clear();drop(sharpen);drop(constants);
+        GpuTime::release();if(!deviceFault)clear();drop(sharpen);drop(constants);
 
         initialized=false;drop(ctx);drop(dev);return;
     }
+    if(slot==17){GpuTime::begin();return;}
+    if(slot==18){GpuTime::step(1);return;}
+    if(slot==19){GpuTime::step(5);return;}
+    if(slot==20){GpuTime::abort();GpuTime::invalidate();return;}
     if(slot<0||slot>=16)return;
     AcquireSRWLockExclusive(&lock);
     Frame f=frames[slot];frames[slot]={};
     ReleaseSRWLockExclusive(&lock);
     if(!f.color)return;
     if(!renderer12&&!dev){f.color->GetDevice(&dev);dev->GetImmediateContext(&ctx);}
-    if(!renderer12 && (active.color!=f.color||active.result!=f.result||active.q!=f.q||active.model!=f.model||active.autoExp!=f.autoExp)){
-        clear();active=f;error=sharpError=0;f.reset=1;
+    if(!renderer12 && (active.color!=f.color||active.result!=f.result||active.finalTex!=f.finalTex||active.q!=f.q||active.model!=f.model||active.autoExp!=f.autoExp)){
+        if(healthy()){
+            GpuTime::invalidate();clear();active=f;error=sharpError=0;f.reset=1;
+        }
     }
-    bool good=renderer12?run12(f,slot):(f.q<0||(!error&&run(f)));
+    GpuTime::step(2);
+    bool good=renderer12?run12(f,slot):(!error&&(f.q<0||run(f)));
+    if(!renderer12&&!good&&!deviceFault)healthy();
+    GpuTime::step(3);
     if(!good)InterlockedIncrement(&skips);
     else if(f.amount>0 && !sharpError&&!renderer12)rcas(f,f.q<0?f.color:f.result);
+    GpuTime::step(4);
     if(good && f.dlssg && f.q>=0)measure();
     drop(f.color);drop(f.motion);drop(f.depth);drop(f.result);drop(f.finalTex);
 }
@@ -294,14 +335,19 @@ API void* fw_open(const wchar_t* path){
     return (void*)&process;
 }
 API int fw_submit(int slot,Frame* source){
-    if(slot<0||slot>=16||!source||!source->color||!source->motion||!source->depth||!source->result||!source->finalTex)return 0;
+    if(slot<0||slot>=16||!source||!source->color||!source->result||
+       ((renderer12||source->q>=0)&&(!source->motion||!source->depth))||
+       ((renderer12||source->amount>0)&&!source->finalTex))return 0;
     AcquireSRWLockExclusive(&lock);
     if(frames[slot].color){ReleaseSRWLockExclusive(&lock);return 0;}
     Frame &f=frames[slot];f=*source;
-    f.color->AddRef();f.motion->AddRef();f.depth->AddRef();f.result->AddRef();f.finalTex->AddRef();
+    f.color->AddRef();f.result->AddRef();
+    if(f.motion)f.motion->AddRef();
+    if(f.depth)f.depth->AddRef();
+    if(f.finalTex)f.finalTex->AddRef();
     ReleaseSRWLockExclusive(&lock);return 1;
 }
-API int fw_count(int key){return key==0?srFrames:key==1?sharpFrames:key==2?skips:key==4?sharpError:key==5?presents:key==6?fgStatus:key==7?submitted12:key==8?completed12:key==9?fgReads:key==10?fgMultiple:key==11?fgPeak:error;}
+API int fw_count(int key){return key==0?srFrames:key==1?sharpFrames:key==2?skips:key==4?sharpError:key==5?presents:key==6?fgStatus:key==7?submitted12:key==8?completed12:key==9?fgReads:key==10?fgMultiple:key==11?fgPeak:key==12?recoverySerial:error;}
 API int fw_is_d3d12(){return renderer12&&unityD3d12v5&&dev12&&queue12?1:0;}
 API int fw_status(){return (pluginLoadCalled?1:0)|(deviceInitCalled?2:0)|(unityGraphics?4:0)|(renderer12?8:0)|(unityD3d12v5?16:0)|(dev12?32:0)|(queue12?64:0);}
 API int fw_d3d12_versions(){return d3d12InterfaceVersions;}

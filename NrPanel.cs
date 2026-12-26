@@ -70,33 +70,35 @@ public sealed partial class FrameWeave {
             if(k==slot){exists=used;valid=good;if(slotTitle==null)slotTitle=name;}
             Key("Slot"+i,(k+1)+"   "+title,36+(k%3)*227,179+(k/3)*44,219,37,delegate{Change(delegate{
                 slot=k;slotTitle=null;confirm=0;importFiles=null;imported=null;
-            });},slot==k,true,14);
+            });},slot==k,true,title.Length>13?12:14);
         }
         if(importFiles!=null){
+            Fill(body,"ImportSummary",36,314,673,86,Track);
             Key("PrevImport","上一份",36,276,90,34,delegate{Change(delegate{ReadImport(-1);});});
             Key("NextImport","下一份",619,276,90,34,delegate{Change(delegate{ReadImport(1);});});
-            Label((fileIndex+1)+" / "+importFiles.Length+"   "+Path.GetFileName(importFiles[fileIndex]),132,276,481,34,14,Soft,false,true);
-            Label(imported==null?"文件无效，请选择其他 FrameWeave 风格 TXT":importName+"    ·    "+new[]{"标准","自然","电影"}[imported["Style"]]+"    ·    强度 "+imported["Intensity"]+"%    ·    画面混合 "+imported["TransferStrength"]+"%",36,321,673,34,16,Paper,true,true);
-            Label("导入到槽位 "+(slot+1)+(exists?"，确认后将覆盖原有预设。":"，导入后可手动载入。"),36,367,673,33,15,Accent,false,true);
+            Label((fileIndex+1)+" / "+importFiles.Length+"   "+ShortName(Path.GetFileName(importFiles[fileIndex]),30),132,276,481,34,14,Soft,false,true);
+            Label(imported==null?"文件无效，请选择其他 FrameWeave 风格 TXT":importName+"    ·    "+new[]{"标准","自然","电影"}[imported["Style"]]+"    ·    强度 "+imported["Intensity"]+"%    ·    画面混合 "+imported["TransferStrength"]+"%",44,321,657,34,15,Paper,true,true);
+            Label("导入到槽位 "+(slot+1)+(exists?"，确认后将覆盖原有预设。":"，导入后可手动载入。"),44,358,657,33,14,Accent,false,true);
             Key("ImportYes","确认导入",168,415,194,39,delegate{Change(delegate{CommitSlot(3);});},true,imported!=null);
             Key("ImportNo","取消",382,415,194,39,delegate{Change(delegate{importFiles=null;imported=null;confirm=0;});});
             return;
         }
         if(confirm!=0){
+            Fill(body,"ConfirmSummary",36,275,673,150,Track);
             Label("确认"+(confirm==1?"覆盖":"删除")+"槽位 "+(slot+1)+" 的预设？原内容将被替换或移除。",36,293,673,43,17,Accent,true,true);
             Key("SlotYes","确认"+(confirm==1?"覆盖":"删除"),168,358,194,39,delegate{Change(delegate{CommitSlot(confirm);});},true);
             Key("SlotNo","取消",382,358,194,39,delegate{Change(delegate{confirm=0;});});
             return;
         }
-        Label("预设名称",36,276,102,36,15,Soft);
-        var bg=Fill(body,"SlotInput",140,276,355,36,Track);
+        Label("预设名称",36,276,102,36,15,Soft,control:true);
+        var bg=Fill(body,"SlotInput",170,276,355,36,Track);
         var field=bg.gameObject.AddComponent<InputField>();
-        var txt=Label("",151,276,333,36,16,Paper);
+        var txt=Label("",181,276,333,36,16,Paper);
         txt.rectTransform.SetParent(bg.transform,false);txt.rectTransform.anchoredPosition=new Vector2(11,0);
         txt.resizeTextForBestFit=false;txt.horizontalOverflow=HorizontalWrapMode.Overflow;
         field.targetGraphic=bg;field.textComponent=txt;field.characterLimit=16;field.text=slotTitle;
         field.onValueChanged.AddListener(delegate(string s){slotTitle=s;});
-        Label("最多 16 字，可留空",509,276,200,36,14,Soft,false,true);
+        Label("最多 16 字，可留空",533,276,176,36,14,Soft,false,true);
         Key("SlotSave","保存当前风格",36,328,219,38,delegate{Change(delegate{CommitSlot(1);});},true);
         Key("SlotLoad","载入",263,328,219,38,delegate{Change(delegate{
             draft.Nr=N.LoadLook(PresetDir,slot,out slotTitle);notice="已载入 "+slotTitle+"，应用并保存可保留到下次启动";
@@ -125,26 +127,28 @@ public sealed partial class FrameWeave {
         if(!CanCompare){nrInfo.text=DX.nrCompare==IntPtr.Zero?"需使用配套新版后端和桌面 DX11":"请先到「图像设置」开启 NVIDIA 神经渲染";return;}
         int dims=DX.nrSize==null||DX.nrStatus(0)<=0?0:DX.nrSize(0);
         var n=session.Nr;
-        nrInfo.text="当前   "+modelNames[n["Preset"]-25]+"   ·   "+n["Passes"]+" 次   ·   计算 "+n["WorkingScale"]+"%   ·   强度 "+n["Intensity"]+"%\nNR 工作尺寸   "+
+        nrInfo.text=(dims==0?"请求   ":"当前   ")+modelNames[n["Preset"]-25]+"   ·   "+n["Passes"]+" 次   ·   计算 "+n["WorkingScale"]+"%   ·   强度 "+n["Intensity"]+"%\nNR 工作尺寸   "+
             (dims==0?"等待采样":(dims&65535)+" × "+((uint)dims>>16))+"      屏幕   "+Screen.width+" × "+Screen.height;
     }
     void DrawCompare(){
-        nrInfo=Label("",36,176,673,63,16,Green,true);
+        Fill(body,"CompareInfo",36,175,673,65,Track);
+        nrInfo=Label("",49,176,647,63,15,Green,true);
         RefreshNrInfo();
-        Label("对比方式",36,253,102,34,15,Soft);
+        Label("对比方式",36,253,102,34,15,Soft,control:true);
         Select("Compare",new[]{"关闭","左右并排","滑动分割"},compareMode,170,253,539,delegate(int i){
             if(i==0){StopCompare();return;}
             if(!CanCompare)return;
             N["ShowSkinMask"]=0;compareMode=i;SendCompare();
         },CanCompare);
         bool on=CanCompare&&compareMode!=0,slide=on&&compareMode==2;
-        Label("分割位置",36,305,102,34,15,slide?Paper:Dim);
+        Label("分割位置",36,305,102,34,15,slide?Paper:Dim,control:true);
         Key("Center","居中",138,305,64,34,delegate{Change(delegate{divider=50;SendCompare();});},false,slide);
         var hit=Fill(body,"Wipe",212,305,420,34,Card,false);
         Fill(hit.transform,"Track",7,14,406,6,Track,false).raycastTarget=false;
         var knob=Fill(hit.transform,"Knob",0,6,14,22,slide?Accent:Dim);
         knob.raycastTarget=false;
-        var value=Label("",638,305,71,34,15,slide?Accent:Dim,true,true);
+        var value=Label("",638,305,71,34,15,slide?Accent:Dim,true,control:true);
+        value.alignment=TextAnchor.MiddleRight;
         Action refresh=delegate{value.text=divider+"%";knob.rectTransform.anchoredPosition=new Vector2(divider*4.06f,-6);};
         refresh();
         if(slide){

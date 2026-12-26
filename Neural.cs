@@ -83,6 +83,13 @@ public sealed class Neural
         this["ShowSkinMask"]=0;
         for(int k=0;k<lookKeys.Length;k++)this[lookKeys[k]]=looks[i][k];
     }
+    public Neural WithLiveValues(Neural next,bool work){
+        var n=WithLiveValues(next);
+        if(work){
+            n["Preset"]=next["Preset"];n["WorkingScale"]=next["WorkingScale"];n["Passes"]=next["Passes"];
+        }
+        return n;
+    }
     public Neural WithLiveValues(Neural next){
         var n=Copy();
         foreach(string key in lookKeys)n[key]=next[key];

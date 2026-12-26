@@ -120,21 +120,21 @@ public sealed partial class FrameWeave {
     }
     void ShortcutOptions(){
         var current=hotkey.Value;
-        Label("面板快捷键",36,139,225,32,19,Paper,true);
-        Label("单独保存，即时生效",383,139,326,32,14,Green,false,true);
+        Label("面板快捷键",36,139,225,32,17,Paper,true);
+        Label("单独保存，即时生效",383,139,326,32,14,Green).alignment=TextAnchor.MiddleRight;
         Fill(body,"ShortcutBox",36,184,673,83,Track);
-        Label(recording?"等待按键":candidate.HasValue?"准备改为":"当前按键",52,200,109,49,15,Soft);
+        Label(recording?"等待按键":candidate.HasValue?"准备改为":"当前按键",52,200,109,49,15,Soft,control:true);
         Label(recording?"请按下新快捷键":KeyName(candidate??current),162,200,344,49,22,recording||candidate.HasValue?Accent:Paper,true,true);
         if(recording||candidate.HasValue){
             Key("CancelKey","取消",544,205,144,39,CancelShortcut);
-            Label("原快捷键    "+KeyName(current),36,282,365,40,16,Soft);
+            Label("原快捷键    "+KeyName(current),36,282,365,40,16,Soft,control:true);
             Key("ConfirmKey","确认使用",500,282,209,39,delegate{SaveShortcut(candidate.Value);},true,candidate.HasValue);
         }else{
             Key("RecordKey","录制新按键",544,205,144,39,delegate{ClearShortcutEdit();recording=true;Draw();},true);
-            Label("快速设置",36,282,113,39,15,Soft);
-            Key("CtrlF8","Ctrl + F8",157,282,170,39,delegate{SaveShortcut(Binding(KeyCode.F8,Ctrl));});
-            Key("ShiftF9","Shift + F9",336,282,170,39,delegate{SaveShortcut(Binding(KeyCode.F9,Shift));});
-            Key("RestoreKey","恢复默认 F10",515,282,194,39,delegate{SaveShortcut(Binding(KeyCode.F10,0));});
+            Label("快速设置",36,282,113,39,15,Soft,control:true);
+            Key("CtrlF8","Ctrl + F8",170,282,174,39,delegate{SaveShortcut(Binding(KeyCode.F8,Ctrl));});
+            Key("ShiftF9","Shift + F9",352,282,174,39,delegate{SaveShortcut(Binding(KeyCode.F9,Shift));});
+            Key("RestoreKey","恢复默认 F10",534,282,175,39,delegate{SaveShortcut(Binding(KeyCode.F10,0));});
         }
         bool usesF10=!recording&&(candidate??current).MainKey==KeyCode.F10;
         Label(keyNotice??(usesF10?"若 OFXR 也使用 F10，建议改用 Ctrl + F8，避开 F10 键。":

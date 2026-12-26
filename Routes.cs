@@ -62,6 +62,8 @@ public sealed class Routes
     }
     static readonly string[] Ids = {"0","11","12","13"};
     public int Sr,Fg,Model,Preset,Int8;
+    // DLSS-G B requires both HUDLess and UI, even with no visible HUD.
+    public bool RequiresUiLayers(bool dx12){return !dx12 && Fg==0 && Preset==1;}
     public bool AutoSr,AutoFg,EnableFg;
     public int Rate=2,Adapter;
     public Neural Nr=new Neural();

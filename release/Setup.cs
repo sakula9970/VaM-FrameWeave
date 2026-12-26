@@ -10,9 +10,9 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Security.Cryptography;
 [assembly: AssemblyTitle("FrameWeave Setup")]
-[assembly: AssemblyVersion("0.2.8.0")]
-[assembly: AssemblyInformationalVersion("0.2.8-preview")]
-[assembly: AssemblyFileVersion("0.2.8.0")]
+[assembly: AssemblyVersion("0.2.9.0")]
+[assembly: AssemblyInformationalVersion("0.2.9-preview")]
+[assembly: AssemblyFileVersion("0.2.9.0")]
 partial class Setup {
     const string Plugin=@"BepInEx\plugins\FrameWeave";
     const string Native=@"VaM_Data\Plugins\WeaveDX.dll";
@@ -115,7 +115,7 @@ partial class Setup {
             Console.Write("\r下载中 {0,3}%  ",done*100/length);
             try {
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="FrameWeave/0.2.8-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
+                req.UserAgent="FrameWeave/0.2.9-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
                 req.AddRange(done,end);
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     if(res.ResponseUri.Scheme!="https")throw new IOException("需要 HTTPS");
@@ -254,7 +254,8 @@ partial class Setup {
                 if(name=="version.dll"?h!="898190fe1521027cd6b3a2a881a2558a993be7dbf9c94ec90c6128e36f634a56":
                     h!="1996027464559ea06b2428a4b4608f6ed1ea8f1d81a2e13dcdebe3c55c8b1239"&&h!="e2300905b2b7e6e14c8c4b02c0c555c4582fafc92a2e36e117ce027b7e259d59"&&
                     h!="5b3f789ea59cf909aaa403819c8407f8334b0ec5056ddef645c224ac7e4cfb10"&&h!="538d82a468413336e636dfb7a9990eea5936e32a2204309788e935f0483e34d0"&&
-                    h!="a02048e90ae462b2415800a08d108ee398b9461ceebd5b10f70f4b7451bd0536"&&h!=BackendHash()&&!RecordedBackend(root,h))
+                    h!="a02048e90ae462b2415800a08d108ee398b9461ceebd5b10f70f4b7451bd0536"&&
+                    h!="3c908774056ba62dc5b3e537c6c215299794ff4f48b70e27ced35c8972250374"&&h!=BackendHash()&&!RecordedBackend(root,h))
                     throw new IOException("未知代理文件，请先手动确认并备份 "+path);
             }
     }
@@ -341,7 +342,7 @@ partial class Setup {
         System.Threading.Mutex guard=null;
         try{
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("帧织  FrameWeave  v0.2.8 预览版   |   VaM 1.22   Windows x64");
+            Console.WriteLine("帧织  FrameWeave  v0.2.9 预览版   |   VaM 1.22   Windows x64");
             if(args.Length>=2&&args[0]=="--network"){
                 ConfigureNetwork(args[1]);
                 args=args.Skip(2).ToArray();
@@ -360,7 +361,7 @@ partial class Setup {
             Release release=null;
             string root,mode;
             if(ui){
-                Console.WriteLine("\n1  安装 NVIDIA 版（DLSS 起步）\n2  安装通用版（FSR 起步）\n3  安装通用版和 AMD 实验组件\n4  卸载并恢复安装前的文件\n5  检查 GitHub 更新并一键安装或升级（保留设置）\n6  离线安装或升级（只用本地文件）\n7  本次使用下载镜像或 HTTP 代理\n8  仅检测 ReShade（不安装）\n0  退出");
+                Console.WriteLine("\n1  安装 NVIDIA 版（DLSS 起步）\n2  安装通用版（FSR 起步）\n3  安装通用版和 AMD 实验组件\n4  卸载并恢复安装前的文件\n5  检查 GitHub 更新并一键安装或升级（保留设置）\n6  离线安装或升级（只用本地文件）\n7  本次使用下载镜像或 HTTP 代理\n8  仅检测 ReShade（不安装）\n9  独立 GPU 自检（DX11、DLSS、NR）\n0  退出");
                 var n=Console.ReadLine();
                 if(n=="7"){
                     Console.WriteLine("回车使用第三方 gh-proxy.com 下载公开文件，或输入 HTTPS 镜像前缀 / HTTP 代理地址。只对本次运行有效。");
@@ -370,18 +371,19 @@ partial class Setup {
                     Console.WriteLine("请输入安装选项 1、2、3、5 或 6，输入 0 退出。");
                     n=Console.ReadLine();
                 }
-                if(!new[]{"1","2","3","4","5","6","8"}.Contains(n))return 0;
-                mode=new[]{"","nvidia","general","amd","restore","update","offline","","scan"}[int.Parse(n)];
+                if(!new[]{"1","2","3","4","5","6","8","9"}.Contains(n))return 0;
+                mode=new[]{"","nvidia","general","amd","restore","update","offline","","scan","gpu"}[int.Parse(n)];
                 using(var dialog=new OpenFileDialog{Title="请选择游戏根目录下的 VaM.exe",Filter="VaM|VaM.exe"}){
                     if(dialog.ShowDialog()!=DialogResult.OK)return 0;
                     root=Path.GetDirectoryName(dialog.FileName);
                 }
             }else{
-                if(args.Length!=2||!new[]{"nvidia","general","amd","restore","upgrade","update","offline","scan","recover"}.Contains(args[0]))
-                    throw new Exception("Setup.exe [--reshade keep|disable|cancel] check | scan|recover|nvidia|general|amd|restore|upgrade|update|offline <VaM folder>");
+                if(args.Length!=2||!new[]{"nvidia","general","amd","restore","upgrade","update","offline","scan","gpu","recover"}.Contains(args[0]))
+                    throw new Exception("Setup.exe [--reshade keep|disable|cancel] check | gpu|scan|recover|nvidia|general|amd|restore|upgrade|update|offline <VaM folder>");
                 mode=args[0];root=Path.GetFullPath(args[1]);
             }
             Console.WriteLine(root);
+            if(mode=="gpu")return GpuCheck(root);
             if(mode=="scan"){
                 if(!File.Exists(Join(root,"VaM.exe")))throw new IOException("请选择 VaM.exe 所在目录。");
                 Console.WriteLine("只读检测，不修改任何文件。");
@@ -431,6 +433,7 @@ partial class Setup {
             }else if(!File.Exists(Join(root,Store+"/active.txt"))&&File.Exists(Join(root,Store+"/ManualReShade/before.txt")))
                 Console.WriteLine("检测到手动安装。仅恢复 ReShade 原加载方式，不卸载 FrameWeave。");
             if(ui){
+                if(mode!="restore")Console.WriteLine("含 Intel PresentMon 2.6.1 x64。仅在性能监控中选择实测时启动并请求管理员权限。");
                 if(mode=="upgrade")Console.WriteLine("更新插件和图形后端，保留现有配置及配套运行库。");
                 else if(mode!="restore")Console.WriteLine("将备份并替换图形组件和配置，停用 VamDlssNr。"+(offline?"从 Cache 读取运行库。":"运行库下载约 1.55 GB，AMD 另加 202 MB。"));
                 Console.Write("确认继续请输入 Y 并回车  ");

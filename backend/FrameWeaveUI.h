@@ -8,6 +8,7 @@ namespace FrameWeaveUI
 {
 using Microsoft::WRL::ComPtr;
 thread_local bool recompose = false;
+thread_local bool fencedTags = false;
 static std::atomic<int> status { 0 }, accepted { 0 };
 static bool failed = false;
 static IDXGISwapChain* owner = nullptr;
@@ -33,8 +34,40 @@ struct Pair
     ComPtr<ID3D11ShaderResourceView> sceneView;
     ComPtr<ID3D11UnorderedAccessView> uiView;
     Dx11WithDx12::D3D11_TEXTURE2D_RESOURCE_C sceneShare {}, uiShare {};
+    // The same two textures are reused until the swapchain is released.
+    ComPtr<ID3D11Fence> reuse11;
+    ComPtr<ID3D12Fence> reuse12;
+    UINT64 ticket = 0;
+    bool tracked = false;
 };
 static Pair slots[BUFFER_COUNT];
+static Pair* submitted = nullptr;
+static void Presented(ID3D12CommandQueue* queue)
+{
+    Pair* p = std::exchange(submitted, nullptr);
+    if (!p || !queue || !p->reuse12 || (queue!=Dx11WithDx12::GetD3D12CommandQueue() && !FrameWeaveAsync::Active(queue))) return;
+    p->tracked = SUCCEEDED(queue->Signal(p->reuse12.Get(), ++p->ticket));
+}
+static bool Ready(Pair& p, ID3D11DeviceContext4* ctx)
+{
+    if (!p.tracked)
+        return Dx11WithDx12::SyncDx12ToDx11();
+    const auto complete = p.reuse11->GetCompletedValue();
+    if (complete == UINT64_MAX) return false;
+    // Only wait for this slot's last use, never for newer unrelated presents.
+    return complete >= p.ticket || SUCCEEDED(ctx->Wait(p.reuse11.Get(), p.ticket));
+}
+static void CreateFence(Pair& p)
+{
+    auto* dev11 = Dx11WithDx12::GetD3D11Device();
+    auto* dev12 = WithDx12::GetD3D12Device();
+    if (!dev11 || !dev12 || State::Instance().isRunningOnLinux ||
+        FAILED(dev11->CreateFence(0,D3D11_FENCE_FLAG_SHARED,IID_PPV_ARGS(&p.reuse11)))) return;
+    HANDLE h = nullptr;
+    if (FAILED(p.reuse11->CreateSharedHandle(nullptr, GENERIC_ALL, nullptr, &h))) return;
+    dev12->OpenSharedHandle(h,IID_PPV_ARGS(&p.reuse12));
+    CloseHandle(h);
+}
 
 static void Fail(int code)
 {
@@ -54,10 +87,12 @@ void Result(bool ok)
 static void Release(IDXGISwapChain* sc)
 {
     if (owner != sc) return;
+    submitted=nullptr;
     for (auto& slot : slots)
     {
         Dx11WithDx12::ReleaseSharedResource(&slot.sceneShare);
         Dx11WithDx12::ReleaseSharedResource(&slot.uiShare);
+        slot.reuse11.Reset(); slot.reuse12.Reset(); slot.ticket=0; slot.tracked=false;
         slot.sceneView.Reset(); slot.uiView.Reset();
         slot.scene.Reset(); slot.ui.Reset();
     }
@@ -166,9 +201,10 @@ static void Capture(int slot)
     if (!p.uiView)
     {
         if (!Init(device.Get(), p, d)) { Fail(-3); return; }
+        CreateFence(p);
     }
     // Queue a GPU wait before reusing a slot read by previous DLSS-G presents.
-    else if (!Dx11WithDx12::SyncDx12ToDx11()) { Fail(-3); return; }
+    else if (!Ready(p,ctx)) { Fail(-3); return; }
     // Unity cannot update this texture again before Present on this context.
     // Keep its matching rectangles and reference together until then.
     captured = std::move(source);
@@ -206,7 +242,7 @@ static void Split(ID3D11DeviceContext* ctx, Pair& p, const Regions& areas)
     for (UINT i=0; i<count; ++i) if (classes[i]) classes[i]->Release();
 }
 
-static bool Submit(IDXGISwapChain* sc)
+static bool Submit(IDXGISwapChain* sc, ID3D12CommandQueue* presentQueue, FrameWeaveAsync::Color& sharedColor)
 {
     if (sc != owner || !pending) return false;
     const auto frame = std::exchange(pending, UINT64(0));
@@ -225,6 +261,7 @@ static bool Submit(IDXGISwapChain* sc)
     if (!dev || !ctx || !cmd || FAILED(sc->GetBuffer(0, IID_PPV_ARGS(&back)))) { status = 0; return false; }
     // Preserve all unrelated overlays in the scene. Only replace pixels
     // inside VaM's active controls with their pre-UI background.
+    p.tracked=false;
     ctx->CopyResource(p.scene.Get(), back.Get());
     bool visible = false;
     const float clear[4] {};
@@ -236,6 +273,7 @@ static bool Submit(IDXGISwapChain* sc)
         if (r.left < 0 || r.top < 0 || r.right <= r.left || r.bottom <= r.top ||
             UINT(r.right) > width || UINT(r.bottom) > height) { r = {}; continue; }
         D3D11_BOX box{UINT(r.left),UINT(r.top),0,UINT(r.right),UINT(r.bottom),1};
+        sharedColor.boxes[sharedColor.count++]=box;
         ctx->CopySubresourceRegion(p.scene.Get(), 0, box.left, box.top, 0, source.texture.Get(), 0, &box);
         ctx->CopySubresourceRegion(finalImage.Get(), 0, box.left, box.top, 0, back.Get(), 0, &box);
         visible = true;
@@ -244,9 +282,22 @@ static bool Submit(IDXGISwapChain* sc)
     // validated pixels, since finalImage is undefined outside those regions.
     if (visible) Split(ctx, p, areas);
     const bool legacy = Config::Instance()->DontUseNTShared.value_or_default();
-    if (!Dx11WithDx12::PrepareTextureFrom11To12("WeaveScene", dev, p.scene.Get(), &p.sceneShare, false, false, legacy, frame) ||
-        !Dx11WithDx12::PrepareTextureFrom11To12("WeaveUI", dev, p.ui.Get(), &p.uiShare, false, false, legacy, frame) ||
-        !Dx11WithDx12::SyncDx11ToDx12()) { Fail(-3); return false; }
+    auto share = [&](const char* name, ID3D11Texture2D* tex, auto& cache) {
+        if (cache.Dx12Resource && cache.OpenedDx12Device==dev && cache.SourceTexture==tex &&
+            cache.Dx11Handle && cache.Dx12Handle==cache.Dx11Handle) return true;
+        return Dx11WithDx12::PrepareTextureFrom11To12(name,dev,tex,&cache,false,false,legacy,frame);
+    };
+    const bool asyncUI=FrameWeaveAsync::Active(presentQueue) && fg->GetCommandQueue()==presentQueue;
+    if (!share("WeaveScene", p.scene.Get(), p.sceneShare) || !share("WeaveUI", p.ui.Get(), p.uiShare) ||
+        !(asyncUI ? FrameWeaveAsync::Forward(presentQueue) : Dx11WithDx12::SyncDx11ToDx12())) { Fail(-3); return false; }
+    // DLSS-G consumes this slot before returning the presenting queue.
+    // Advertise the longer lifetime only for that exact queue and slot.
+    struct TagScope {
+        ~TagScope(){fencedTags=false;}
+    } scope;
+    fencedTags=p.reuse12 && presentQueue && fg->GetCommandQueue()==presentQueue &&
+        (asyncUI || fg->GetCommandQueue()==Dx11WithDx12::GetD3D12CommandQueue());
+    submitted=&p;
     Dx12Resource r {};
     r.frameIndex = index;
     r.width = width; r.height = height;
@@ -257,6 +308,9 @@ static bool Submit(IDXGISwapChain* sc)
     r.type = FG_ResourceType::UIColor;
     r.resource = p.uiShare.Dx12Resource;
     if (!fg->SetResource(&r)) { Fail(-4); return false; }
+    // The copy queue restores original backbuffer bytes only inside these boxes.
+    if (fencedTags && asyncUI)
+        sharedColor.scene=p.sceneShare.Dx12Resource;
     return true;
 }
 }

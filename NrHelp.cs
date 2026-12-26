@@ -6,7 +6,7 @@ public sealed partial class FrameWeave {
         new[]{
             "图像设置",
             "神经渲染 NR|在原画面上调整光照、纹理和颜色。关闭只停用 NR，\n超分和帧生成可各自运行。点「调整风格」进入调色页。",
-            "NVIDIA 实验性|第三方 INT8 路径，面向 RTX 30、40、50 系。\n桌面 DX11 配套后端可实时开关和预览，性能页改动需保存并重启。",
+            "NVIDIA 实验性|第三方 INT8 路径，面向 RTX 30、40、50 系。\n桌面 DX11 配套新版后端可实时切换模型、比例和次数。",
             "AMD 实验性|需另装 AMD 组件，保存重启。仅映射基础风格、整体强度、\n局部结构、颜色混合。其他 NR 参数不生效，未实机验证。",
             "RCAS 与强度|最终锐化，让边缘更清楚。强度高也会放大噪点和发丝锯齿。\n与 NR 强度独立，原生细节模式会暂停锐化。",
             "采样抖动|逐帧微移采样点，供时域超分累积细节。\n通常保持开启，出现异常闪动时可关掉对照。原生细节模式暂停。",
@@ -65,13 +65,13 @@ public sealed partial class FrameWeave {
         },
         new[]{
             "性能与模型",
-            "模型|INT8 原版是基准，INT8 变体使用另一组权重。\n双次合一与双次合一 B 分别对应两组的合并模型，单次推理模拟两次效果。",
-            "处理顺序|超分后以输出画面为基准，推荐使用。超分前通常以较小的输入为基准，\n曾出现设备丢失。未开超分时没有前后之分。",
-            "处理次数|每帧实际执行 1–3 次。多次可能强化风格，\n也会增加耗时和过度处理风险。双次合一选 1 次仍只执行一次。",
-            "计算比例|25–200%，按宽和高分别缩放。超分后 4K 的 50% 约为 1920×1080，\n像素约四分之一。比例越高通常越耗显卡。",
-            "重建方法|低于 100% 时生效。经典直接放大处理结果，\n残差匹配把变化量加回原图，适合先试。两者都不改变游戏输出分辨率。",
-            "另两种重建|光照与颜色分开还原亮度和色彩，可减轻光晕。\n边缘感知参考原图明暗边界，适合检查发丝和轮廓附近的串色。",
-            "快速设置|流畅 40%、均衡 50% 都设为超分后处理 1 次，保留模型和重建方法。\n本页为 NVIDIA 参数，改动后需应用并重启。",
+            "模型|INT8 原版和变体使用两组不同的权重。\n对应的双次合一和双次合一 B 用一次推理模拟两次处理。",
+            "处理顺序|建议超分后按输出尺寸处理。超分前通常更省算力，曾出现设备丢失。\n关闭超分时，两种顺序没有区别。",
+            "处理次数|每帧执行 1–3 次。增加次数会强化风格，也会增加耗时。\n双次合一选 1 次仍只执行一次。",
+            "计算比例|宽高各缩放至 25–200%。比例越高，通常越耗显卡。\n4K 超分后选 50% 时，处理尺寸为 1920×1080，像素数为四分之一。",
+            "重建方法|低于 100% 时生效，游戏输出分辨率不变。经典直接放大结果。\n残差匹配把处理前后的差异加回原图，建议先试这个选项。",
+            "另两种重建|光照与颜色分别还原亮度和色彩，可减轻光晕。\n边缘感知参考原图明暗边界，有助于减少发丝和轮廓附近的串色。",
+            "快速设置|流畅 40% 和均衡 50% 都在超分后处理 1 次，保留模型和重建方法。\n新版 NVIDIA 后端松开滑块后预览。处理顺序和重建方法需重启。",
         },
     };
     bool nrHelp;
@@ -89,25 +89,28 @@ public sealed partial class FrameWeave {
             helpRing=Sprite.Create(tex,new Rect(0,0,80,80),new Vector2(.5f,.5f));
         }
         int color=nrHelp?Accent:Paper;
-        var icon=Fill(body,"NrHelp",527,18,36,36,color,false);
+        var hit=Fill(body,"NrHelp",729,82,125,31,FieldBg);
+        var icon=Fill(hit.transform,"Ring",11,4,23,23,color,false);
+        icon.raycastTarget=false;
         icon.sprite=helpRing;
-        var b=icon.gameObject.AddComponent<Button>();b.targetGraphic=icon;
+        var b=hit.gameObject.AddComponent<Button>();b.targetGraphic=hit;
         b.navigation=new Navigation{mode=Navigation.Mode.None};
         b.onClick.AddListener(delegate{nrHelp=!nrHelp;Draw();});
-        Label("?",527,16,36,37,22,color,true,true);
+        Label("?",740,82,23,31,15,color,true,true,true);
+        Label(nrHelp?"返回设置":"选项说明",762,82,80,31,14,color,true,true,true);
     }
     void DrawNrHelp(){
         var rows=helpTopics[tab==0?0:tab==1?1+nrPage:tab+2];
-        Label(rows[0]+"    /    选项说明",36,127,672,36,18,Paper,true);
+        Label(rows[0],36,126,672,35,16,Soft,true,literal:true);
         for(int i=1;i<rows.Length;i++){
             int y=165+(i-1)*48;
             string[] pair=rows[i].Split('|');
             if(i%2==1)Fill(body,"HelpStripe",29,y,688,47,FieldBg);
             Label(pair[0],39,y,112,47,15,Accent,true);
-            var detail=Label(pair[1],160,y,546,47,14,Paper);
-            detail.horizontalOverflow=HorizontalWrapMode.Overflow;
+            // Keep the authored line break even when a translator collapses whitespace.
+            string[] lines=pair[1].Split(new[]{'\n'},2);
+            for(int j=0;j<lines.Length;j++)
+                Label(lines[j],160,y+1+j*22,544,lines.Length==1?45:23,14,Paper,literal:true);
         }
-        Label("按 Esc 返回当前页，查看说明不会修改设置。",32,532,530,49,15,Soft);
-        Key("HelpBack","返回设置",581,536,144,42,delegate{nrHelp=false;Draw();},true);
     }
 }

@@ -4,7 +4,7 @@ FrameWeave 使用 OptiScaler NR v0.10.3.3 的源码构建游戏目录下的 winm
 
 ## DX11 神经渲染实时预览
 
-LiveNr.h 随 DlssNr_Pipeline_Dx12.cpp 编译。托管面板通过 FrameWeaveNrSubmitV1 复制当前参数，Unity 在渲染线程按顺序执行 FrameWeaveNrApplyV1。开关改变时重建超分输入，让 WeaveDX 创建对应的原生或桥接功能。仅改变风格时使用原有纹理和模型。FrameWeaveNrStatusV1 返回最近一次参数提交后的成功调度次数，负数表示调度失败。调度成功无法证明最终显示效果，测试还应对比同机位画面。
+LiveNr.h 随 DlssNr_Pipeline_Dx12.cpp 编译。托管面板优先通过 FrameWeaveNrSubmitV2 复制当前参数（96 字节），旧版 FrameWeaveNrSubmitV1 保留 84 字节前缀。V2 额外传输模型编号、计算比例和次数，Unity 在渲染线程按顺序执行 FrameWeaveNrApplyV1。开关改变时重建超分输入，让 WeaveDX 创建对应的原生或桥接功能。仅改变风格时使用原有纹理和模型。FrameWeaveNrStatusV1 返回最近一次参数提交后的成功调度次数，负数表示调度失败。调度成功无法证明最终显示效果，测试还应对比同机位画面。
 
 ## 构建
 
@@ -30,7 +30,7 @@ OptiScaler 日志中的 `FrameWeave ReShade: DXGI factory priority before DLSS-G
 
 ## DX11 桌面 UI 分离实验
 
-在帧生成卡片点击“UI 分离”。默认关闭，设置保存在 BepInEx 的 [Render] UIRecomposition。需要开启 DLSS-G，超分可以关闭。插件与后端必须同时升级，新版托管插件检测到旧的 FrameWeaveUISourceV1 时会禁用开关。
+DX11 桌面模式下，运行中的 DLSS-G 预设 B 必须同时提交无界面画面和 UI 图层。即使旧配置中 AutoPresetBUI 和 UIRecomposition 都为 false，也会自动补层。点击“必需”旁的状态按钮可查看原因。切换倍率时保持补层，重启切至 A 或 C 后恢复 [Render] 中 UIRecomposition 的手动设置。超分可以关闭。使用 ReShade 或后端不兼容时，面板会提示 B 缺图层，建议改用 A 或 C。请同步升级托管插件和后端。
 
 DesktopHud 按 VaM 的场景路径识别 MainWindowUI 下的 MonitorModeUI 及其展开栏，并在每帧读取活动控件的屏幕边界。VaM 的主加载框通常在三维相机中绘制。确认后端就绪后，插件临时采用游戏同步更新的桌面 LoadingPanel，将其放在原加载框的投影位置。WaitHUD 和 ImageLoadingHUD 使用仅含图像和文字的只读副本，不接收点击。结束加载、关闭分离或停用相机时恢复原 Canvas。没有相应布局时保留游戏界面。
 
@@ -42,7 +42,7 @@ prepare.py 修改 with_dx12/dx11_with_dx12_sc.cpp 和 framegen/dlssg/DLSSG_Commo
 
 ## DX11 原生分辨率输入
 
-在桌面 DX11 关闭超分或选择原生细节时，若需要插帧、确认插帧状态或使用 NVIDIA NR，Render.cs 通过 FrameWeaveNativeInputV1 在渲染线程标记本次提交。WeaveDX 的质量码 5 在这里仅指定等尺寸。NativeInput.h 传递原图、深度和运动矢量，不创建 DLSS、FSR 或 XeSS 超分实例。仅需插帧时使用 DX11 复制，NR 通过现有共享纹理在 DX12 计算队列做后处理。NR 模型的内部工作比例与相机渲染比例独立。每次提交后清除标记。切换等尺寸 DLAA 与原生输入也会重建资源。
+在桌面 DX11 关闭超分或选择原生细节时，若需要插帧、确认插帧状态或使用 NVIDIA NR，Render.cs 通过 FrameWeaveNativeInputV1 在渲染线程标记本次提交。WeaveDX 的质量码 5 在这里仅指定等尺寸。NativeInput.h 传递原图、深度和运动矢量，不创建 DLSS、FSR 或 XeSS 超分实例。仅需插帧时新版 WeaveDX 直接读取相机最终画面，Native11 的输入和输出指向同一张只读纹理，NR 通过现有共享纹理在 DX12 计算队列做后处理。NR 模型的内部工作比例与相机渲染比例独立。每次提交后清除标记。切换等尺寸 DLAA 与原生输入也会重建资源。
 
 OptiScaler 配置中的 FGInput=upscaler 选择深度和运动矢量的来源。关超分时仍保留该配置。后端日志出现 FrameWeave native input, SR off 表示选用了原生路径。面板累计提交包括原生输入和超分。验证 DLSS-G 请看前台窗口的插帧采样，验证 NR 请看处理帧数与画面变化。首次从未加载插帧的进程启用时，交换链仍需保存并重启。
 
@@ -51,3 +51,28 @@ OptiScaler 配置中的 FGInput=upscaler 选择深度和运动矢量的来源。
 重新运行 prepare.py 时使用干净的上游源码，并重新编译 DlssNr_Pipeline_Dx12.cpp 和 DlssNr_Dx12_Encode.cpp。FrameWeaveNrSizeV1 返回最近一次 NR 合成的工作尺寸，低 16 位为宽度，高 16 位为高度。尚未处理时不显示尺寸。
 
 FrameWeaveNrCompareV1 是 Unity 渲染线程事件。低两位表示关闭、左右并排或滑动分割，第 2 位交换左右，第 3 位冻结输入，第 4 位起为 0 到 100 的分割位置。对比对象固定为进入 NR 前的原图。所有对比参数仅在当前进程生效，关闭设置面板时清除。旧版后端缺少此接口时禁用对比。中文使用说明见 docs/nr-guide.md。
+
+## DX11 计时与性能检查
+
+F10 → 高级设置 → 耗时监控，点击开始监控。此开关只在本次运行生效，关闭面板后仍会采集，点击停止监控即可关闭。GPU 时间戳按四帧一次轮换四组查询，读取时禁止强制刷新。画面准备包括从采集结束到提交前的相机处理和其他滤镜。DX11 输入处理统计本队列的操作，无法拆出 DLSS-G 内部计算或测量生成帧的上屏间隔。CPU 统计每 60 次基础帧提交更新一次，复制槽等待已包含在桥接提交内。Present 耗时包含同步和调度，两侧时间会重叠。
+
+“呈现明细”拆分同一线程上的帧生成提交、交换链调用、显式 Reflex 休眠和限帧等待。重新构建后端时请一并编译 hooks/FG_Hooks.cpp 与 with_dx12/dx11_with_dx12_sc.cpp。FrameWeaveBridgeStatsV1 的 10 至 13 号读数按每次外层 Present 平均，单位为微秒。14 和 15 分别记录交换链调用和显式休眠的次数。交换链记录不足或超过 60 次时隐藏分项。各项已包含在外层 Present 中。显式休眠很短也不能排除驱动侧排队。核对实际显示事件需要用 PresentMon 等外部工具结合采样时间窗口。
+
+游戏只有一个 DX11 后缓冲时，内部轮换两个共享复制槽，保留对外缓冲编号和每槽围栏。UI 纹理按槽确认上次使用已完成，跨队列时由实际读取纹理的帧生成队列发出完成信号。保留 Streamline 管理的呈现队列和延迟限制。
+
+DX11 超分关闭时，RCAS 默认一起暂停。若要独立使用，打开高级设置 → 图像设置中的 RCAS 和“超分关闭时也锐化”。原生细节仍暂停锐化。仅锐化时不请求深度和运动矢量。原生插帧仍需要这两项，尺寸、采样数、格式和颜色空间匹配时用纹理复制，否则保留着色器转换。只要启动时加载过 DLSS-G，暂停插帧后交换链仍可能在桥接。
+
+回归时保持游戏前台，固定相机、分辨率和 MSAA。等场景加载结束，分别记录原生细节、仅锐化、全关、再开锐化、再回原生细节。另测 B 预设 3× → 4× → 3×，每次等输出连续三次确认后再取样。检查 OptiScaler.log 的两层接收记录和补丁日志的 preset_ineffective。遇到 ReShade 等不兼容状态，应报告回退。切换时出现的单次丢帧应与稳态样本区分。
+
+
+## DX11 到 DX12 的异步桥接
+
+Unity 仍以 DX11 运行。后端对 Windows 下由 Upscaler 提供输入的 DLSS-G 交换链尝试创建独立的 DX12 COPY 队列。三个命令分配器按完成值轮换。复制队列等候 DX11 写入和呈现队列先前的命令，呈现队列只在使用新后缓冲前等待本次复制。没有空闲分配器、共享围栏创建失败或格式不兼容时沿用原有桥接。已经提交的复制如果无法发出完成信号，会报告设备错误，避免再次写入仍在使用的缓冲。
+
+原生插帧时，后端对自身持有的深度和运动矢量共享纹理使用四槽轮换，在满足条件时直接向 Streamline 标记其有效期至 Present。DX11 再次写入前检查对应槽的完成值，必要时向 GPU 排入等待。超分复用的外部缓存、深度缩放和不符合条件的输入继续沿用原有的标签生命周期。
+
+UI 分离启用并且共享纹理可用时，最终呈现与 HUDLessColor 复用同一份场景。DX11 只另存菜单和加载框所在矩形，DX12 复制场景后用这些矩形恢复原来的 RGBA 像素。未显示这些控件时无需保存矩形。复用仅适用于符合条件的共享资源，仍需写入交换链后缓冲，且相机输入可能需要格式转换或复制。
+
+从干净的上游代码执行 prepare.py。涉及的编译单元有 with_dx12/dx11_with_dx12_sc.cpp 和 inputs/FG/Upscaler_Inputs_Dx11wDx12.cpp。BridgeAsync.h 仅在交换链编译单元包含一次。升级旧后端还需包含原有的 DLSSG_Dx12.cpp 等改动，建议使用完整构建。
+
+OptiScaler.log 中的 FrameWeave async COPY active 表示队列创建成功。随后每 300 次成功复制记录一次累计值。copies 是异步复制次数，alias 是复用场景纹理次数，rects 是需要补回矩形的帧数，directTags 是直接标记共享深度和运动矢量的帧数，GPUwait 是桥接复用槽时额外排入的 GPU 等待次数，ringBusy 是复制命令槽都在使用而回退的次数。计数包含载入和菜单阶段，不能用来推算基础帧率。复测时应核对前台状态、实际倍率、UI 接收、PresentMon 呈现模式和丢弃比例。
