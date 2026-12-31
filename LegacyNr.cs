@@ -10,9 +10,6 @@ using System.Reflection;
 // VamDlssNr 1.0.3, ABI 4. Only the NR view API is used. Unity, camera,
 // SR, FG, UI and hotkeys remain under FrameWeave's exclusive control.
 internal sealed class LegacyNr {
-    const string Engine=@"nvngx.dll\VamDlssNr.dll", Model=@"ngx\nvngx_dlssnr.dll";
-    const string EngineHash="70E6667C9BCD22C23B6D8A0EA3882702DEC18BA4FC0BE4136EE859AF25474041";
-    const string ModelHash="8270B350CD82DE5CE89806872CDD6B6A9249B80836B91BBEB3573470744CC206";
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
     static extern IntPtr LoadLibraryExW(string file,IntPtr reserved,uint flags);
     delegate IntPtr Status(int view);
@@ -40,29 +37,26 @@ internal sealed class LegacyNr {
             return BitConverter.ToString(sha.ComputeHash(f)).Replace("-","")==hash;
     }
     static bool Import(string source){
-        string engine=Path.Combine(source,Engine),weights=Path.Combine(source,Model);
-        if(!Valid(engine,EngineHash)||!Valid(weights,ModelHash))return false;
+        string engine=Path.Combine(source,LegacyFiles.Engine),weights=Path.Combine(source,LegacyFiles.Model);
+        if(!Valid(engine,LegacyFiles.EngineHash)||!Valid(weights,LegacyFiles.ModelHash))return false;
         string temp=Folder+"-"+Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(Path.Combine(temp,"nvngx.dll"));
         Directory.CreateDirectory(Path.Combine(temp,"ngx"));
         try{
-            File.Copy(engine,Path.Combine(temp,Engine));
-            File.Copy(weights,Path.Combine(temp,Model));
+            File.Copy(engine,Path.Combine(temp,LegacyFiles.Engine));
+            File.Copy(weights,Path.Combine(temp,LegacyFiles.Model));
             Directory.Move(temp,Folder);
         }finally{
             if(Directory.Exists(temp)){
-                File.Delete(Path.Combine(temp,Engine));File.Delete(Path.Combine(temp,Model));
+                File.Delete(Path.Combine(temp,LegacyFiles.Engine));File.Delete(Path.Combine(temp,LegacyFiles.Model));
                 Directory.Delete(Path.Combine(temp,"nvngx.dll"));Directory.Delete(Path.Combine(temp,"ngx"));Directory.Delete(temp);
             }
         }
         return true;
     }
-    const string Tracker="VamDlssNrPlugin.dll",Bundle="vamdlssnr";
-    const string TrackerHash="0E4C1D271F31C5B39FF574BB09436AB72A7DF59081248EC2701F9D0BDD01C294";
-    const string BundleHash="127F574465A7BD38B49157E3CBDD4D8D52862149288D2AB2B1F38CE70195AE3A";
     static bool ImportMask(string source){
-        if(!Valid(Path.Combine(source,Tracker),TrackerHash)||!Valid(Path.Combine(source,Bundle),BundleHash))return false;
-        foreach(string name in new[]{Tracker,Bundle}){
+        if(!Valid(Path.Combine(source,LegacyFiles.Tracker),LegacyFiles.TrackerHash)||!Valid(Path.Combine(source,LegacyFiles.Bundle),LegacyFiles.BundleHash))return false;
+        foreach(string name in new[]{LegacyFiles.Tracker,LegacyFiles.Bundle}){
             string destination=Path.Combine(Folder,name);
             if(!File.Exists(destination))File.Copy(Path.Combine(source,name),destination,false);
         }
@@ -71,9 +65,9 @@ internal sealed class LegacyNr {
     static Assembly trackerAssembly;
     internal static void PrepareMask(){
         if(trackerAssembly!=null)return;
-        string dll=Path.Combine(Folder,Tracker),bundle=Path.Combine(Folder,Bundle);
+        string dll=Path.Combine(Folder,LegacyFiles.Tracker),bundle=Path.Combine(Folder,LegacyFiles.Bundle);
         if(!File.Exists(dll)||!File.Exists(bundle))FindBackup(ImportMask);
-        if(!Valid(dll,TrackerHash)||!Valid(bundle,BundleHash))
+        if(!Valid(dll,LegacyFiles.TrackerHash)||!Valid(bundle,LegacyFiles.BundleHash))
             throw new IOException("分区控制需要旧版 VamDlssNrPlugin.dll 和 vamdlssnr 资源包");
         var a=Assembly.LoadFrom(dll);
         if(!string.Equals(a.Location,dll,StringComparison.OrdinalIgnoreCase))
@@ -95,10 +89,10 @@ internal sealed class LegacyNr {
            (module==IntPtr.Zero&&DX.GetModuleHandleW("VamDlssNr.dll")!=IntPtr.Zero))
             throw new IOException("请先停用独立运行的 VamDlssNr");
         if(!Directory.Exists(Folder))FindBackup(Import);
-        string path=Path.Combine(Folder,Engine);
-        model=Path.Combine(Folder,Model);
-        if(!Valid(path,EngineHash)||!Valid(model,ModelHash))
-            throw new IOException("缺少匹配的 VamDlssNr 1.0.3 组件，请查看选项说明");
+        string path=Path.Combine(Folder,LegacyFiles.Engine);
+        model=Path.Combine(Folder,LegacyFiles.Model);
+        if(!Valid(path,LegacyFiles.EngineHash)||!Valid(model,LegacyFiles.ModelHash))
+            throw new IOException("缺少旧版 NR 组件，请退出游戏后用安装器选 10 导入");
         if(module==IntPtr.Zero)module=LoadLibraryExW(path,IntPtr.Zero,0x800);
         if(module==IntPtr.Zero)throw new IOException("旧版 NR 加载失败 "+Marshal.GetLastWin32Error());
         if(DX.Export<Open>(module,"vdn_abi_version")()!=4)throw new IOException("旧版 NR 接口不匹配");

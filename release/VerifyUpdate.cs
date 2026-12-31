@@ -9,9 +9,9 @@ partial class Setup {
         long size=new FileInfo(path).Length;
         string hash=Hash(path);
         string release="{\"tag_name\":\""+LocalTag+"\",\"draft\":false,\"assets\":[{\"name\":\""+name+"\",\"digest\":\"sha256:"+hash+"\",\"size\":"+size+"}]}";
-        string json="["+release.Replace("0.3.0","0.3.2").Replace("false","true")+","+release.Replace("0.3.0","0.2.9")+","+release.Replace("0.3.0","0.3.1").Replace("sha256","none")+","+release+"]";
+        string json="["+release.Replace("0.3.1","0.3.3").Replace("false","true")+","+release.Replace("0.3.1","0.3.0")+","+release.Replace("0.3.1","0.3.2").Replace("sha256","none")+","+release+"]";
         var picked=Latest(json);
-        if(picked==null||picked.tag_name!=LocalTag||Rank(LocalTag)<=Rank("v0.2.9-preview")||Rank("v0.2.10-beta")<=Rank("v0.2.9")||Rank("v0.2.4")<=Rank("v0.2.4-preview"))throw new Exception("ranking");
+        if(picked==null||picked.tag_name!=LocalTag||Rank(LocalTag)<=Rank("v0.3.0-preview")||Rank("v0.2.10-beta")<=Rank("v0.2.9")||Rank("v0.2.4")<=Rank("v0.2.4-preview"))throw new Exception("ranking");
         string folder=Path.Combine(Path.GetFullPath(".build"),"verify-"+Guid.NewGuid().ToString("N"));
         bool rejected=false;
         try{ExtractUpdate(path,Latest("["+release.Replace(hash,new string('0',64))+"]"),folder);}catch(IOException){rejected=true;}

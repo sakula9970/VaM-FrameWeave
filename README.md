@@ -1,20 +1,28 @@
-# FrameWeave · v0.3.0 预览版
+# FrameWeave · v0.3.1 预览版
 
 为 **VaM 1.22 桌面模式**开发的中文图形插件。按 **F10** 打开控制中心，分别设置超分辨率、帧生成和神经渲染（NR）。想保留原生分辨率时，可以只开插帧。调人物光影时，可以把面板收成窄侧栏，按住按钮对照原图。
 
-**[下载 Windows x64 安装包](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.0-preview/FrameWeave-0.3.0-preview-Win64.zip)**　·　[中文安装教程](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.0-preview/FrameWeave-0.3.0-preview-Guide-zh-CN.html)　·　[SHA-256](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.0-preview/FrameWeave-0.3.0-preview-Win64.zip.sha256)　·　[版本更新](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.0-preview)
+**[下载 Windows x64 安装包](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Win64.zip)**　·　[中文安装教程](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Guide-zh-CN.html)　·　[SHA-256](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Win64.zip.sha256)　·　[版本更新](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.1-preview)
 
 已有完整安装的用户，退出 VaM 后运行新版 **Setup.exe**，选 **6** 即可保留配置升级。通用运行库沿用上一版。可选的旧版 NR 需要本机已有的 [VamDlssNr 1.0.3 组件](docs/nr-guide.md#本地组件)。
 
 ![FrameWeave v0.3.0 控制中心，DLSS-G 3× 下的输出帧率、基础帧 1% Low 与整卡显存占用](release/Panel.png)
 
-图为 DX11 测试环境下的实机界面。帧率仅用于展示读数位置，人物场景的表现取决于显卡、场景和渲染设置。
+图为 v0.3.0 的 DX11 实机界面，v0.3.1 沿用相同布局。帧率仅用于展示读数位置，人物场景的表现取决于显卡、场景和渲染设置。
 
-## v0.3.0 有哪些变化
+## v0.3.1 新增旧版 NR 本地导入
+
+1. 退出 VaM，打开新版 **Setup.exe** 选 **10**，选中游戏的 **VaM.exe**。
+2. 选择自己已有的 **VamDlssNr-1.0.3.7z**，或者解压后选 **VamDlssNrPlugin.dll**。安装器离线校验引擎、模型、人物跟踪和分区资源，只补齐缺少的文件。
+3. 启动游戏，按 **F10 → 神经渲染 → 旧版 NR**。无需同时运行旧插件。
+
+公开安装包不含 VamDlssNr 付费文件。旧版 NR 已正常工作的用户无需重新导入。在线升级不会替换旧版 Setup.exe，使用选项 10 请下载本版安装包。
+
+## 控制中心与画面调节
 
 - **常用设置放在一页。** 在控制中心切换开关、画质档位、倍率和风格。点左侧导航进入详细设置，底部可查看待应用的更改。面板记住上次访问的页面，支持缩放和关闭动效。
 - **分开看输出帧率和基础帧率。** 控制中心统计包含生成帧的 DXGI 呈现次数，同时显示基础帧 1% Low 和整卡显存。性能监控页保留 Unity 基础 FPS、帧时间曲线和 GPU 分段耗时。
-- **增加旧版 NR 兼容模式。** 保留标准、自然、电影三种风格、六区调节和超分前后处理。新版 NVIDIA NR 另有写实、动漫、电影、仿旧版预设，支持保存和分享 6 组自定义参数。
+- **旧版 NR 兼容模式。** 保留标准、自然、电影三种风格、六区调节和超分前后处理。新版 NVIDIA NR 另有写实、动漫、电影、仿旧版预设，支持保存和分享 6 组自定义参数。
 
 ## 界面预览
 
@@ -64,7 +72,7 @@ DXGI 计数包含 Windows 后续可能丢弃的帧。若要核对显示事件率
 ## 安装
 
 1. 准备好 Windows 10/11 x64、.NET Framework 4.8、VaM 1.22 和 BepInEx 5 x64。用桌面模式启动一次，确认能正常运行，再保存场景并退出。
-2. 下载对应版本的 Windows x64 安装包。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.3.0-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
+2. 下载对应版本的 Windows x64 安装包。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.3.1-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
 3. 先备份 BepInEx、VaM_Data 下的 Plugins、游戏根目录的图形代理 DLL、OptiScaler 和 dlssg_sm86 文件夹及同名 INI。已有其他画质补丁时请先确认兼容性。
 4. 把 ZIP 解压到游戏目录外的可写目录，打开“使用教程.html”，阅读依赖说明。运行 `Setup.exe`，RTX 选择 1，通用 FSR 选择 2，需要 Radeon 实验组件才选 3。选中游戏目录下的 `VaM.exe`，核对路径后输入 Y。
 5. 首次安装需从 GitHub 下载约 1.55 GB 运行库，AMD 实验组件另需约 202 MB。离线安装可将[对应的原版 ZIP](THIRD_PARTY.md) 按原名放到安装器旁的 `Cache` 文件夹，安装器会逐包核对 SHA-256。
@@ -87,7 +95,7 @@ DXGI 计数包含 Windows 后续可能丢弃的帧。若要核对显示事件率
 
 **快捷键**　打开系统设置 → 快捷键，可录制主键与 Ctrl、Shift、Alt 的组合，也可以一键使用 Ctrl + F8、Shift + F9 或恢复 F10。录制后点“确认使用”，按 Esc 取消。快捷键单独保存，即时生效。默认 F10 与 OFXR 冲突时，按 Ctrl + Shift + F8 直达改键页。忘记快捷键可退出游戏后在 BepInEx/config/local.vam.frameweave.cfg 的 [Panel] 下将 Shortcut 改为 F10。
 
-[本版说明](docs/release-v0.3.0-preview.md) · [开发方向与验收标准](docs/roadmap.md) · [第三方组件](THIRD_PARTY.md)
+[本版说明](docs/release-v0.3.1-preview.md) · [开发方向与验收标准](docs/roadmap.md) · [第三方组件](THIRD_PARTY.md)
 
 ## 兼容性与反馈
 

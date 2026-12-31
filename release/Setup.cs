@@ -10,9 +10,9 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Security.Cryptography;
 [assembly: AssemblyTitle("FrameWeave Setup")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyInformationalVersion("0.3.0-preview")]
-[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyInformationalVersion("0.3.1-preview")]
+[assembly: AssemblyFileVersion("0.3.1.0")]
 partial class Setup {
     const string Plugin=@"BepInEx\plugins\FrameWeave";
     const string Native=@"VaM_Data\Plugins\WeaveDX.dll";
@@ -115,7 +115,7 @@ partial class Setup {
             Console.Write("\r下载中 {0,3}%  ",done*100/length);
             try {
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="FrameWeave/0.3.0-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
+                req.UserAgent="FrameWeave/0.3.1-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
                 req.AddRange(done,end);
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     if(res.ResponseUri.Scheme!="https")throw new IOException("需要 HTTPS");
@@ -280,6 +280,8 @@ partial class Setup {
         var run=Join(store,token);CheckLinks(run);
         var before=Join(run,"before");var stage=Join(root,".fw-"+token.Substring(0,12));
         var keys=Paths.Where(k=>k!=Amd||token.EndsWith("-AMD")).ToArray();
+        var legacy=remove?null:new LegacyPlan(root,true);
+        var extra=remove?LegacyPlan.Removable(root):legacy.Keys.ToArray();
         string index=Join(run,"before.txt");
         string[] originals;
         if(remove){
@@ -292,23 +294,24 @@ partial class Setup {
         }else{
             if(offline)CheckCache(amd);
             // Pinned runtime payloads occupy about 2.45 GiB plus optional AMD assets.
-            Preflight(root,keys,((amd?2970L:2620L)<<20)+(release==null?0:4*release.Package().size)+rs.CopySize,
+            Preflight(root,keys.Concat(extra),legacy.Bytes+((amd?2970L:2620L)<<20)+(release==null?0:4*release.Package().size)+rs.CopySize,
                 MissingBytes(amd)+(release==null?0:release.Package().size));
             if(Exists(stage))throw new IOException("临时目录已存在 "+stage);
             Directory.CreateDirectory(stage);
-            try{Stage(stage,amd,fsr,release);rs.Prepare(root,stage,false);}
+            try{Stage(stage,amd,fsr,release);legacy.StageFiles(stage);rs.Prepare(root,stage,false);}
             catch{Console.WriteLine("未替换游戏文件。临时文件位于 "+stage);throw;}
             originals=keys.Where(k=>Exists(Join(root,k))).ToArray();
             Directory.CreateDirectory(run);
             File.WriteAllLines(index,originals);
         }
-        if(remove)Preflight(root,keys,1048576,0);
+        if(remove)Preflight(root,keys.Concat(extra),1048576,0);
         CheckGame(root);
         var undo=new Transaction(root);
         Console.WriteLine("备份目录 "+run);
         try{
             if(remove){
                 RemoveRsCopy(root,run,Join(run,"removed"),undo);
+                foreach(var k in extra)Transfer(root,Join(run,"removed"),k,undo);
                 foreach(var k in keys)if(k!=Old&&(!Proxies.Contains(k)||originals.Contains(k)))Transfer(root,Join(run,"removed"),k,undo);
                 foreach(var k in originals)Transfer(before,root,k,undo);
                 undo.Rename(active,Join(run,"restored.txt"));
@@ -318,6 +321,7 @@ partial class Setup {
                 foreach(var k in originals)Transfer(root,before,k,undo);
                 rs.PlaceCopy(stage,root,run,undo);
                 foreach(var k in keys)if(k!=Old&&!Proxies.Contains(k))Transfer(stage,root,k,undo);
+                foreach(var k in extra)Transfer(stage,root,k,undo);
                 string tmp=Join(run,"pending.txt");
                 File.WriteAllText(tmp,token);
                 undo.Rename(tmp,active);
@@ -331,6 +335,7 @@ partial class Setup {
             undo.OnFailure();
             throw;
         }
+        if(!remove)legacy.Done();
         Console.WriteLine(remove?"卸载完成，原有文件已恢复。":"安装完成。请用桌面模式启动游戏，默认按 F10 打开面板。若 F10 冲突，默认设置下可按 Ctrl + Shift + F8 改键。");
     }
     static string BackendHash(){
@@ -342,7 +347,8 @@ partial class Setup {
         System.Threading.Mutex guard=null;
         try{
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("FrameWeave  v0.3.0 预览版   |   VaM 1.22   Windows x64");
+            Console.WriteLine("FrameWeave  v0.3.1 预览版   |   VaM 1.22   Windows x64");
+            if(LegacyPlan.Embedded)Console.WriteLine("本地内置版  ·  安装和升级自动补齐 VamDlssNr 1.0.3。仅供本人使用，请勿上传。");
             if(args.Length>=2&&args[0]=="--network"){
                 ConfigureNetwork(args[1]);
                 args=args.Skip(2).ToArray();
@@ -360,8 +366,9 @@ partial class Setup {
             if(choice=="cancel"){Console.WriteLine("已取消，未改动游戏文件。");return 0;}
             Release release=null;
             string root,mode;
+            string localSource=null;
             if(ui){
-                Console.WriteLine("\n1  安装 NVIDIA 版（DLSS 起步）\n2  安装通用版（FSR 起步）\n3  安装通用版和 AMD 实验组件\n4  卸载并恢复安装前的文件\n5  检查 GitHub 更新并一键安装或升级（保留设置）\n6  离线安装或升级（只用本地文件）\n7  本次使用下载镜像或 HTTP 代理\n8  仅检测 ReShade（不安装）\n9  独立 GPU 自检（DX11、DLSS、NR）\n0  退出");
+                Console.WriteLine("\n1  安装 NVIDIA 版（DLSS 起步）\n2  安装通用版（FSR 起步）\n3  安装通用版和 AMD 实验组件\n4  卸载并恢复安装前的文件\n5  检查 GitHub 更新并一键安装或升级（保留设置）\n6  离线安装或升级（只用本地文件）\n7  本次使用下载镜像或 HTTP 代理\n8  仅检测 ReShade（不安装）\n9  独立 GPU 自检（DX11、DLSS、NR）\n10 "+(LegacyPlan.Embedded?"补齐内置旧版 NR 组件":"从本地导入 VamDlssNr 1.0.3（7z 原包或已解压文件）")+"\n0  退出");
                 var n=Console.ReadLine();
                 if(n=="7"){
                     Console.WriteLine("回车使用第三方 gh-proxy.com 下载公开文件，或输入 HTTPS 镜像前缀 / HTTP 代理地址。只对本次运行有效。");
@@ -371,15 +378,18 @@ partial class Setup {
                     Console.WriteLine("请输入安装选项 1、2、3、5 或 6，输入 0 退出。");
                     n=Console.ReadLine();
                 }
-                if(!new[]{"1","2","3","4","5","6","8","9"}.Contains(n))return 0;
-                mode=new[]{"","nvidia","general","amd","restore","update","offline","","scan","gpu"}[int.Parse(n)];
+                if(!new[]{"1","2","3","4","5","6","8","9","10"}.Contains(n))return 0;
+                mode=new[]{"","nvidia","general","amd","restore","update","offline","","scan","gpu","import-nr"}[int.Parse(n)];
                 using(var dialog=new OpenFileDialog{Title="请选择游戏根目录下的 VaM.exe",Filter="VaM|VaM.exe"}){
                     if(dialog.ShowDialog()!=DialogResult.OK)return 0;
                     root=Path.GetDirectoryName(dialog.FileName);
                 }
             }else{
-                if(args.Length!=2||!new[]{"nvidia","general","amd","restore","upgrade","update","offline","scan","gpu","recover"}.Contains(args[0]))
-                    throw new Exception("Setup.exe [--reshade keep|disable|cancel] check | gpu|scan|recover|nvidia|general|amd|restore|upgrade|update|offline <VaM folder>");
+                if(args.Length==3&&args[0]=="import-nr"){
+                    localSource=Path.GetFullPath(args[2]);args=args.Take(2).ToArray();
+                }
+                if(args.Length!=2||!new[]{"nvidia","general","amd","restore","upgrade","update","offline","scan","gpu","recover","import-nr"}.Contains(args[0]))
+                    throw new Exception("Setup.exe import-nr <VaM folder> <archive or folder>\nSetup.exe [--reshade keep|disable|cancel] check | gpu|scan|recover|nvidia|general|amd|restore|upgrade|update|offline <VaM folder>");
                 mode=args[0];root=Path.GetFullPath(args[1]);
             }
             Console.WriteLine(root);
@@ -397,6 +407,7 @@ partial class Setup {
             guard=new System.Threading.Mutex(true,"FrameWeaveSetup-"+key,out acquired);
             if(!acquired)throw new IOException("已有安装器正在处理该游戏目录。");
             if(RecoverIfNeeded(root,mode=="recover"))return 0;
+            if(mode=="import-nr"){LegacyPlan.Import(root,localSource);return 0;}
             offline=mode=="offline";
             if(mode=="update"||offline){
                 if(!offline)try{

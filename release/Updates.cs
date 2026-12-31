@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 partial class Setup {
     const string Repo="sakula9970/VaM-FrameWeave";
-    const string LocalTag="v0.3.0-preview";
+    const string LocalTag="v0.3.1-preview";
     public sealed class Asset {
         public string name {get;set;}
         public string digest {get;set;}
@@ -119,20 +119,24 @@ partial class Setup {
         if(installed.Version.Major==0&&installed.Version>target)
             throw new IOException("已安装更高版本，取消降级。");
         CheckProxies(root,rs);
+        var legacy=new LegacyPlan(root,false);
         if(release==null&&!rs.Changes&&Core.Select((rel,i)=>{
             if(!File.Exists(Join(root,rel)))return false;
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(Resources[i]))
             using(var sha=System.Security.Cryptography.SHA256.Create())
                 return Hash(Join(root,rel))==BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
         }).All(match=>match)){
-            Console.WriteLine("当前版本已安装，文件一致，无需更新。");return;
+            if(legacy.Needed)LegacyPlan.Import(root,null);
+            else Console.WriteLine("当前版本已安装，文件一致，无需更新。");
+            return;
         }
         var backup=Join(root,"PluginBackups/FrameWeave/Updates/"+Guid.NewGuid().ToString("N"));
         CheckLinks(backup);
         var stage=Join(backup,"new");
-        Preflight(root,Core.Concat(new[]{Receipt}).Concat(rs.Changes?new[]{RsIni,RsDll,"dxgi.dll","d3d11.dll"}:new string[0]),
-            rs.CopySize+(release==null?48L<<20:4*release.Package().size),release==null?0:release.Package().size);
+        Preflight(root,Core.Concat(new[]{Receipt}).Concat(legacy.Changes).Concat(rs.Changes?new[]{RsIni,RsDll,"dxgi.dll","d3d11.dll"}:new string[0]),
+            legacy.Bytes+rs.CopySize+(release==null?48L<<20:4*release.Package().size),release==null?0:release.Package().size);
         StageUpdate(release,stage);
+        legacy.StageFiles(stage);
         rs.Prepare(root,stage,true);
         CheckGame(root);
         var undo=new Transaction(root);
@@ -142,12 +146,14 @@ partial class Setup {
                 Transfer(stage,root,rel,undo);
             }
             rs.Verify();
+            legacy.Place(root,stage,backup,undo);
             UpgradeRs(rs,root,stage,backup,undo);
             undo.Commit();
         }catch{
             undo.OnFailure();
             throw;
         }
+        legacy.Done();
         Console.WriteLine("更新完成，保留其他配置和运行库。备份位于 "+backup);
     }
 }

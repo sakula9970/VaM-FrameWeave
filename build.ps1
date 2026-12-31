@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)][string]$VamRoot,
     [string]$Zig='zig',
     [string]$Backend="$PSScriptRoot\.build\LiveBackend\OptiScaler.dll",
-    [string]$PresentMon="$PSScriptRoot\.build\PresentMon.exe"
+    [string]$PresentMon="$PSScriptRoot\.build\PresentMon.exe",
+    [string]$LocalLegacyRoot
 )
 $ErrorActionPreference='Stop'
 if(!(Test-Path -LiteralPath $Backend)){throw 'Build the integrated backend first. See backend/README.md.'}
@@ -20,6 +21,22 @@ $refs=foreach($name in 'mscorlib','System','System.Core','UnityEngine','UnityEng
 $refs+="/r:$root\BepInEx\core\BepInEx.dll"
 $out="$PSScriptRoot\.build"
 $setup="$PSScriptRoot\release\work"
+$extraResources=@()
+$localInput=@()
+if($LocalLegacyRoot){
+    $LocalLegacyRoot=(Resolve-Path -LiteralPath $LocalLegacyRoot).Path
+    $setup=Join-Path $setup 'local-only'
+    $localInput=@($LocalLegacyRoot)
+    $pins=[IO.File]::ReadAllText("$PSScriptRoot\LegacyFiles.cs")
+    $index=0
+    foreach($relative in 'vamdlssnr','VamDlssNrPlugin.dll','ngx\nvngx_dlssnr.dll','nvngx.dll\VamDlssNr.dll'){
+        $file=Join-Path $LocalLegacyRoot $relative
+        $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+        if(!$pins.Contains($hash)){throw "Unexpected VamDlssNr 1.0.3 component: $relative"}
+        $extraResources+="/resource:$file,LegacyNR.$index"
+        $index++
+    }
+}
 New-Item -ItemType Directory -Path $out,$setup -Force | Out-Null
 if(!(Test-Path -LiteralPath $PresentMon)){
     if($PSBoundParameters.ContainsKey('PresentMon')){throw "PresentMon not found: $PresentMon"}
@@ -33,7 +50,7 @@ if(!(Select-String -LiteralPath "$PSScriptRoot\DisplayTrace.cs" -SimpleMatch "Tr
 }
 Push-Location $PSScriptRoot
 try {
-    & $compiler /nologo /target:library /noconfig /nostdlib /optimize+ /codepage:65001 @refs "/out:$out\FrameWeave.dll" Plugin.cs Shortcuts.cs Panel.cs Dashboard.cs Advanced.cs NrPanel.cs NrHelp.cs LegacyNr.cs Render.cs Routes.cs Neural.cs Amd.cs RuntimeState.cs Presentation.cs Monitor.cs FrameStats.cs DisplayTrace.cs
+    & $compiler /nologo /target:library /noconfig /nostdlib /optimize+ /codepage:65001 @refs "/out:$out\FrameWeave.dll" Plugin.cs Shortcuts.cs Panel.cs Dashboard.cs Advanced.cs NrPanel.cs NrHelp.cs LegacyFiles.cs LegacyNr.cs Render.cs Routes.cs Neural.cs Amd.cs RuntimeState.cs Presentation.cs Monitor.cs FrameStats.cs DisplayTrace.cs
     if($LASTEXITCODE){throw 'C# compilation failed'}
     & $Zig c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -o "$out\WeaveDX.dll" native.cpp -ld3d11
     if($LASTEXITCODE){throw 'C++ compilation failed'}
@@ -41,8 +58,8 @@ try {
     if($LASTEXITCODE){throw 'GPU probe compilation failed'}
     & $compiler /nologo /codepage:65001 /platform:x64 /optimize+ /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Management.dll "/resource:$Backend,FrameWeaveBackend.dll" "/resource:$out\FrameWeave.dll,FrameWeave.dll" "/resource:$out\WeaveDX.dll,WeaveDX.dll" /resource:OptiScaler.ini,OptiScaler.ini "/out:$setup\Setup.exe" /resource:release\ReShadeVersions.txt,ReShadeVersions.txt `
         "/resource:$PresentMon,PresentMon.exe" /resource:release\PresentMon-LICENSE.txt,PresentMon-LICENSE.txt `
-        "/resource:$out\GpuProbe.exe,GpuProbe.exe" /resource:release\ProbeNR.sha256,ProbeNR.sha256 release\GpuCheck.cs release\Setup.cs release\Updates.cs release\ReShade.cs release\InstallIO.cs
+        "/resource:$out\GpuProbe.exe,GpuProbe.exe" /resource:release\ProbeNR.sha256,ProbeNR.sha256 @extraResources release\GpuCheck.cs release\Setup.cs release\Updates.cs release\ReShade.cs release\InstallIO.cs LegacyFiles.cs release\LegacyImport.cs
     if($LASTEXITCODE){throw 'Setup compilation failed'}
-    python release\package.py "$Backend" "$PresentMon"
+    python release\package.py "$Backend" "$PresentMon" @localInput
     if($LASTEXITCODE){throw 'Packaging failed'}
 } finally {Pop-Location}

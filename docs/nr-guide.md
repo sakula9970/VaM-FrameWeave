@@ -15,7 +15,17 @@
 
 ### 本地组件
 
-仅支持校验匹配的 1.0.3 构建 1B41E01D。首次选择会从本机 FrameWeave 旧插件备份中复制前两个文件，首次开启分区时补齐后两个文件。若未找到，请退出游戏，从自己已有的 VamDlssNr 文件夹复制下列文件到 `BepInEx\config\FrameWeave\LegacyNR\` 下，保留相对路径。
+支持 VamDlssNr 1.0.3 构建 1B41E01D。公开安装包不附带这四个文件。已有完整组件或匹配的 FrameWeave 备份时，可以直接在游戏里启用。
+
+先安装 FrameWeave v0.3.0 或更高版本，再使用 v0.3.1 安装器导入。
+
+1. 退出 VaM，打开新版 **Setup.exe** 选 **10**，选中游戏的 **VaM.exe**。
+2. 选择自己已有的 **VamDlssNr-1.0.3.7z**，或者解压后选 **VamDlssNrPlugin.dll**。安装器离线校验引擎、模型、人物跟踪和分区资源，只补齐缺少的文件。
+3. 启动游戏，按 **F10 → 神经渲染 → 旧版 NR**。无需同时运行旧插件。
+
+如果系统无法读取 7z 或压缩包经过重新打包，请先自行解压，再选择 BepInEx/plugins/VamDlssNr 内的 VamDlssNrPlugin.dll，保持其它文件的相对位置。安装器发现同名文件版本不符时会停止，请先备份并移出冲突文件，再重新导入。
+
+也可手动复制到 BepInEx/config/FrameWeave/LegacyNR/，保留下列相对路径。
 
 ```
 nvngx.dll\VamDlssNr.dll
@@ -24,7 +34,7 @@ VamDlssNrPlugin.dll
 vamdlssnr
 ```
 
-其中 nvngx.dll 是文件夹，vamdlssnr 是无扩展名的资源文件。不要把旧版整个插件放回 plugins，也不要复制旧菜单或游戏根目录的代理。缺少组件、校验不符或初始化失败时，查看面板状态和 BepInEx 日志。若要移除组件，先关闭 NR 并保存，退出游戏后移走 LegacyNR 目录即可。
+其中 nvngx.dll 是文件夹，vamdlssnr 是无扩展名的资源文件。不要把旧版整个插件放回 plugins，也不要复制旧菜单或游戏根目录的代理。缺少组件、校验不符或初始化失败时，查看面板状态和 BepInEx 日志。使用本版安装器卸载时，只有由安装器新增且仍匹配的组件会移到备份，用户原有文件和日志将保留。若要单独移除组件，先关闭 NR 并保存，退出游戏后将 LegacyNR 目录移到游戏外备份。
 
 ## 新版 NVIDIA NR
 

@@ -201,7 +201,8 @@ partial class Setup {
             using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(entries.ToString()))).Replace("-","").ToLowerInvariant();
         }
         // Never interpret an arbitrary path from a saved record as an operation.
-        static readonly string[] Names=Paths.Concat(Core).Concat(new[]{RsDll,RsCopy,Receipt,"before.txt"}).Select(k=>k.Replace('/','\\')).ToArray();
+        static readonly string[] Names=Paths.Concat(Core).Concat(LegacyPlan.Targets)
+            .Concat(new[]{RsDll,RsCopy,Receipt,LegacyPlan.Record,"before.txt"}).Select(k=>k.Replace('/','\\')).ToArray();
         static string Key(string rel){
             if(Names.Contains(rel))return rel;
             string normalized=rel.Replace('\\','/');
