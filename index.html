@@ -8,11 +8,11 @@
 <meta name="description" content="为 VaM 1.22 桌面模式打造的开源图形插件。原生分辨率独立插帧，支持 DLSS、FSR、XeSS 和实时神经渲染，内置中文控制中心。">
 <link rel="canonical" href="https://sakula9970.github.io/VaM-FrameWeave/">
 <meta property="og:title" content="FrameWeave — VaM 桌面图形插件">
-<meta property="og:image" content="https://sakula9970.github.io/VaM-FrameWeave/assets/cover.jpg">
+<meta property="og:image" content="https://sakula9970.github.io/VaM-FrameWeave/assets/cover.jpg?v=fca3e0026ac4">
 <meta property="og:description" content="保留原生细节，单独开启插帧。查看实机对比与中文安装指南。">
-<link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<link rel="icon" href="mark.svg?v=ec120a6672ac" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v=b2b84832833e">
+<script src="app.js?v=bf56022a62bd" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -24,14 +24,14 @@
 <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor" stroke="none"/></symbol>
 </defs></svg>
 <header id="top"><div class="wrap row">
-<a class="brand" href="#top"><img src="mark.svg" width="37" height="32" alt="">FrameWeave</a>
+<a class="brand" href="#top"><img src="mark.svg?v=ec120a6672ac" width="37" height="32" alt="">FrameWeave</a>
 <nav id="nav" aria-label="主导航"><a href="#compare">功能演示</a><a href="#gallery">界面预览</a><a href="#guide">安装指南</a><a href="#faq">常见问题</a></nav>
 <a class="git" href="https://github.com/sakula9970/VaM-FrameWeave"><svg><use href="#github"/></svg>GitHub<svg><use href="#out"/></svg></a>
 <button id="menu" aria-controls="nav" aria-expanded="false" aria-label="导航菜单"><span></span><span></span></button>
 </div></header>
 <main>
 <section class="hero" aria-labelledby="title">
-<picture class="scenery"><source media="(max-width:760px)" srcset="assets/portrait-sm.webp"><img src="assets/portrait.webp" fetchpriority="high" alt=""></picture>
+<picture class="scenery"><source media="(max-width:760px)" srcset="assets/portrait-sm.webp?v=5d6cf3e14747"><img src="assets/portrait.webp?v=f2105e112181" fetchpriority="high" alt=""></picture>
 <div class="wrap">
 <div class="lead">
 <a class="version" href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.1-preview"><i></i>v0.3.1 预览版 <span></span> VaM 1.22 桌面版 <svg><use href="#out"/></svg></a>
@@ -41,7 +41,7 @@
 <div class="actions"><a class="prime" href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Win64.zip"><svg><use href="#down"/></svg>下载 Windows 版</a><a class="secondary" href="#compare"><svg><use href="#play"/></svg>功能演示</a></div>
 <div class="sys">Windows 10 / 11 x64 <b></b> DX11 <b></b> BepInEx 5</div>
 </div>
-<div class="product"><button id="heroShot" aria-label="放大控制中心实机截图"><img src="assets/panel-1.webp" width="1620" height="1080" fetchpriority="high" alt="FrameWeave 实机控制中心，图中读数仅作展示"><svg><use href="#zoom"/></svg></button></div>
+<div class="product" style="min-width:0"><button id="heroShot" style="max-width:100%" aria-label="放大控制中心实机截图"><img src="assets/panel-1.webp" width="1620" height="1080" style="max-width:100%;height:auto" fetchpriority="high" alt="FrameWeave 实机控制中心，图中读数仅作展示"><svg><use href="#zoom"/></svg></button></div>
 </div>
 </section>
 <section class="features" id="features" aria-label="核心功能"><div class="wrap">
@@ -122,6 +122,6 @@
 <details><summary>下载慢、快捷键冲突或需要卸载怎么办？</summary><p>下载慢可先选 7 设置镜像或代理。离线安装请把配套运行库 ZIP 按原名放在 Setup.exe 旁的 Cache 文件夹中，选 6。默认 F10 冲突可按 Ctrl + Shift + F8 改键。卸载时退出 VaM，运行安装器选 4 恢复，请保留 PluginBackups。</p></details>
 </div></section>
 </main>
-<footer><div class="wrap row"><a class="brand" href="#top"><img src="mark.svg" width="32" height="29" alt="">FrameWeave</a><p>基于 VamDlssNr 1.0.3 重构 · 原创代码 GPL-3.0-only</p><a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.1-preview">版本记录</a><a href="https://github.com/sakula9970/VaM-FrameWeave/blob/main/THIRD_PARTY.md">第三方组件</a><a href="#top" aria-label="返回顶部">↑</a></div></footer>
+<footer><div class="wrap row"><a class="brand" href="#top"><img src="mark.svg?v=ec120a6672ac" width="32" height="29" alt="">FrameWeave</a><p>基于 VamDlssNr 1.0.3 重构 · 原创代码 GPL-3.0-only</p><a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.1-preview">版本记录</a><a href="https://github.com/sakula9970/VaM-FrameWeave/blob/main/THIRD_PARTY.md">第三方组件</a><a href="#top" aria-label="返回顶部">↑</a></div></footer>
 <dialog aria-label="界面大图"><button aria-label="关闭大图">×</button><img alt=""><p>实机界面 · 图中读数仅作展示</p></dialog>
 </body></html>
