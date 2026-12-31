@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0d11">
+<title>FrameWeave · VaM 超分辨率、帧生成与神经渲染</title>
+<meta name="description" content="为 VaM 1.22 桌面模式打造的开源图形插件。原生分辨率独立插帧，支持 DLSS、FSR、XeSS 和实时神经渲染，内置中文控制中心。">
+<link rel="canonical" href="https://sakula9970.github.io/VaM-FrameWeave/">
+<meta property="og:title" content="FrameWeave — VaM 桌面图形插件">
+<meta property="og:image" content="https://sakula9970.github.io/VaM-FrameWeave/assets/cover.jpg">
+<meta property="og:description" content="保留原生细节，单独开启插帧。查看实机对比与中文安装指南。">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .4a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.24c-3.35.72-4.05-1.42-4.05-1.42-.55-1.4-1.34-1.76-1.34-1.76-1.09-.75.08-.74.08-.74 1.21.09 1.85 1.24 1.85 1.24 1.07 1.84 2.81 1.31 3.5 1a2.55 2.55 0 0 1 .76-1.61c-2.67-.3-5.48-1.34-5.48-5.95 0-1.32.47-2.4 1.24-3.24-.12-.31-.54-1.53.12-3.2 0 0 1.01-.32 3.31 1.23a11.5 11.5 0 0 1 6.03 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.67.25 2.89.12 3.2a4.65 4.65 0 0 1 1.24 3.24c0 4.62-2.81 5.65-5.49 5.95.44.37.82 1.11.82 2.24v3.29c0 .32.21.69.82.58A12 12 0 0 0 12 .4Z"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="arr" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+<symbol id="out" viewBox="0 0 24 24"><path d="M5 19 18 6M7 6h11v11"/></symbol>
+</defs></svg>
+<header id="top"><div class="wrap row">
+<a class="brand" href="#top"><img src="mark.svg" width="37" height="32" alt="">FrameWeave</a>
+<nav id="nav"><a href="#features">核心功能</a><a href="#compare">画面对比</a><a href="#gallery">界面预览</a><a href="#guide">安装指南</a><a href="#faq">常见问题</a></nav>
+<a class="git" href="https://github.com/sakula9970/VaM-FrameWeave"><svg><use href="#github"/></svg>GitHub<svg><use href="#out"/></svg></a>
+<button id="menu" aria-controls="nav" aria-expanded="false" aria-label="导航菜单"><span></span><span></span></button>
+</div></header>
+<main>
+<section class="hero" aria-labelledby="title">
+<picture><source media="(max-width:720px)" srcset="assets/portrait-sm.webp"><img src="assets/portrait.webp" fetchpriority="high" alt=""></picture>
+<div class="wrap">
+<div class="lead">
+<a class="version" href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.1-preview"><i></i>v0.3.1 预览版 <span></span> VaM 1.22 桌面版 <svg><use href="#out"/></svg></a>
+<h1 id="title">FrameWeave</h1>
+<h2>保留原生细节，<em>让动作更流畅。</em></h2>
+<p>为 VaM 打造的开源图形插件。独立控制超分辨率、帧生成与神经渲染，在游戏里实时调节画质与光影。</p>
+<div class="actions"><a class="prime" href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Win64.zip"><svg><use href="#down"/></svg>下载 Windows 版</a><a class="secondary" href="#guide">安装指南<svg><use href="#arr"/></svg></a></div>
+<div class="sys">Windows 10 / 11 x64 <b></b> DX11 <b></b> BepInEx 5</div>
+</div>
+</div>
+</section>
+<section class="features" id="features" aria-label="核心功能"><div class="wrap">
+<a href="#gallery" data-panel="2"><svg viewBox="0 0 36 36"><path d="M5 16V6h10M21 6h10v10M31 21v9H21M15 30H5v-9M17 19 30 7M21 17v-1h1M11 16h9v9h-9z"/></svg><div><h3>超分辨率</h3><p>DLSS / FSR / XeSS</p></div></a>
+<a href="#gallery" data-panel="3"><svg viewBox="0 0 36 36"><path d="M3 11v15M8 8v20M13 6h20v24H13zM20 13l7 5-7 5z"/></svg><div><h3>帧生成</h3><p>原生分辨率 · 最高 4× 插帧</p></div></a>
+<a href="#gallery" data-panel="4"><svg viewBox="0 0 36 36"><path d="m18 3 15 8-15 8-15-8zM3 18l15 8 15-8M3 25l15 8 15-8"/></svg><div><h3>神经渲染</h3><p>实时调色 · 新旧 NR 切换</p></div></a>
+</div></section>
+<section class="wrap block split" id="compare">
+<div class="copy"><div class="kicker">实机对比</div><h2>看清每一处变化</h2>
+<p>拖动分割线，对照同一场景的两张 4K 实机截图局部。留意眼周阴影、发丝边缘和衣料的明暗变化。</p>
+<div class="choices" id="modes" role="group" aria-label="对比场景"><button aria-pressed="true">电影光影</button><button aria-pressed="false">自然肤色</button><button aria-pressed="false">发丝锐化</button></div>
+<p class="note" id="caption" aria-live="polite">电影风格 · NR 计算比例 100% · 处理 1 次</p>
+</div>
+<div class="viewer" style="--split:50%">
+<img id="after" src="assets/film-1.webp" loading="lazy" alt="开启神经渲染的画面">
+<img id="before" src="assets/film-0.webp" loading="lazy" alt="关闭神经渲染的画面">
+<span id="leftLabel">原图</span><span id="rightLabel">开启 NR</span>
+<div class="line"><div>‹<i></i>›</div></div>
+<input type="range" aria-label="左右拖动画面对比线" min="0" max="100" value="50">
+</div></section>
+<section id="gallery"><div class="wrap block">
+<div class="kicker">界面预览</div><h2>按下 <kbd>F10</kbd>，打开控制中心</h2>
+<div class="panels"><div><div id="choices" role="group" aria-label="查看插件页面"></div><p class="note">v0.3.1 实机界面 · 图中读数仅作演示</p></div>
+<div class="stage"><button id="expand" aria-label="放大当前截图"><img id="shot" loading="lazy" src="assets/panel-1.webp" alt="控制中心"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button><p id="description" aria-live="polite"></p></div>
+</div></div></section>
+<section class="wrap block" id="guide"><div class="kicker">安装指南</div><h2>从桌面 DX11 开始</h2>
+<div class="setup">
+<div><h3>准备游戏环境</h3><p>使用 Windows 10 / 11 x64、VaM 1.22、BepInEx 5 x64 和 .NET Framework 4.8。先启动一次桌面版，再退出并备份插件、配置及图形 DLL。</p></div>
+<div><h3>运行 Setup.exe</h3><p>把安装包解压到游戏目录外。RTX 选 1，通用版选 2，额外安装 AMD 实验组件选 3。选择 VaM.exe，核对路径后输入 Y。已有完整安装选 6 升级。</p></div>
+<div><h3>开启第一项效果</h3><p>进游戏按 F10。想保留原生分辨率，可关闭超分，只开 2× 插帧。若启动时未开帧生成，点「应用并保存」后重启 VaM。</p></div>
+</div>
+<div class="cta"><a class="prime" href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Win64.zip"><svg><use href="#down"/></svg>下载 v0.3.1 预览版</a><a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Guide-zh-CN.html">完整中文教程 <svg><use href="#out"/></svg></a><a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Win64.zip.sha256">SHA-256 校验 <svg><use href="#out"/></svg></a></div>
+<p class="note">GitHub 公开版 · Windows x64 · 安装器未签名，请核对校验值。首次联网安装另需下载约 1.55 GB 运行库。</p>
+</section>
+<section class="wrap block faq" id="faq"><div><div class="kicker">使用帮助</div><h2>常见问题</h2><a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/issues">反馈问题 <svg><use href="#out"/></svg></a></div><div>
+<details><summary>显卡支持哪些功能？必须用 DX12 吗？</summary><p>建议使用桌面 DX11，需要时插件会自动桥接至 DX12。RTX 可试 DLSS，其他显卡可从 FSR 或 XeSS 开始。RX 6000 及以上的 FSR 4 仍属实验选项，可能回退到 FSR 3。倍率取决于显卡、驱动和运行库，RTX 40 系多帧生成依赖第三方补丁。VR 模式暂停桌面渲染。</p></details>
+<details><summary>插帧生效了，为什么游戏帧数没翻倍？</summary><p>游戏计数器通常显示基础帧率。等素材载完，在前台打开「性能监控」并开始监控。控制中心的输出帧率包含生成帧。需要核对实际显示事件和丢弃率，可点「实测 30 秒」并确认 PresentMon 的系统授权。插帧不会加快物理模拟。</p></details>
+<details><summary>怎么保留发丝细节？</summary><p>可以直接关掉超分，或打开「超分辨率」，把「渲染引擎」设为 DLSS，在「画质档位」下拉菜单选「原生细节」。这一档保留游戏的 MSAA，暂停抖动和 RCAS 锐化。</p></details>
+<details><summary>新版和旧版 NR 如何选择？</summary><p>RTX 30、40、50 系可先用新版 NVIDIA NR 调节光影和肤色，试试「均衡 50%」。旧版 NR 提供六区调节。GitHub 公开包不含 VamDlssNr 付费组件。需要旧版时，安装后退出游戏，运行本版安装器选 10，导入自己已有的 VamDlssNr 1.0.3。<a href="https://github.com/sakula9970/VaM-FrameWeave/blob/v0.3.1-preview/docs/nr-guide.md">查看 NR 指南</a></p></details>
+<details><summary>可以保留原有的 ReShade 吗？</summary><p>先备份原 DLL、预设和 Add-on。安装器主菜单选 8 可只读检测。正式安装时，在 ReShade 提示中选 1 保留可信的原版本。未知代理请先取消核对。使用 ReShade 时实验性 UI 分离会回退，第三方扩展和深度滤镜需要单独验证。</p></details>
+<details><summary>下载慢、快捷键冲突或需要卸载怎么办？</summary><p>下载慢可先选 7 设置镜像或代理。离线安装请把配套运行库 ZIP 按原名放在 Setup.exe 旁的 Cache 文件夹中，选 6。默认 F10 冲突可按 Ctrl + Shift + F8 改键。卸载时退出 VaM，运行安装器选 4 恢复，请保留 PluginBackups。</p></details>
+</div></section>
+</main>
+<footer><div class="wrap row"><a class="brand" href="#top"><img src="mark.svg" width="32" height="29" alt="">FrameWeave</a><p>基于 VamDlssNr 1.0.3 重构 · 原创代码 GPL-3.0-only</p><a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.1-preview">版本记录</a><a href="https://github.com/sakula9970/VaM-FrameWeave/blob/main/THIRD_PARTY.md">第三方组件</a><a href="#top" aria-label="返回顶部">↑</a></div></footer>
+<dialog aria-label="界面大图"><button aria-label="关闭大图">×</button><img alt=""></dialog>
+</body></html>
