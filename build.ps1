@@ -8,7 +8,7 @@ $ErrorActionPreference='Stop'
 if(!(Test-Path -LiteralPath $Backend)){throw 'Build the integrated backend first. See backend/README.md.'}
 $Backend=(Resolve-Path -LiteralPath $Backend).Path
 $symbols=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Backend))
-foreach($name in 'FrameWeaveBridgeStatsV1','FrameWeaveNativeInputV1','FrameWeaveNrSubmitV1','FrameWeaveNrSubmitV2','FrameWeaveNrApplyV1','FrameWeaveNrStatusV1','FrameWeaveNrSizeV1','FrameWeaveNrCompareV1'){
+foreach($name in 'FrameWeaveBridgeStatsV1','FrameWeaveOutputV1','FrameWeaveNativeInputV1','FrameWeaveNrSubmitV1','FrameWeaveNrSubmitV2','FrameWeaveNrApplyV1','FrameWeaveNrStatusV1','FrameWeaveNrSizeV1','FrameWeaveNrCompareV1'){
     if(!$symbols.Contains($name)){throw "Rebuild the integrated backend. Missing $name"}
 }
 if(!$symbols.Contains('FrameWeaveFsrV1') -or !$symbols.Contains('FrameWeaveBootV1') -or !$symbols.Contains('FrameWeaveDlssgV1')){throw 'FrameWeave backend exports missing'}
@@ -33,7 +33,7 @@ if(!(Select-String -LiteralPath "$PSScriptRoot\DisplayTrace.cs" -SimpleMatch "Tr
 }
 Push-Location $PSScriptRoot
 try {
-    & $compiler /nologo /target:library /noconfig /nostdlib /optimize+ /codepage:65001 @refs "/out:$out\FrameWeave.dll" Plugin.cs Shortcuts.cs Panel.cs Advanced.cs NrPanel.cs NrHelp.cs Render.cs Routes.cs Neural.cs Amd.cs RuntimeState.cs Presentation.cs Monitor.cs FrameStats.cs DisplayTrace.cs
+    & $compiler /nologo /target:library /noconfig /nostdlib /optimize+ /codepage:65001 @refs "/out:$out\FrameWeave.dll" Plugin.cs Shortcuts.cs Panel.cs Dashboard.cs Advanced.cs NrPanel.cs NrHelp.cs LegacyNr.cs Render.cs Routes.cs Neural.cs Amd.cs RuntimeState.cs Presentation.cs Monitor.cs FrameStats.cs DisplayTrace.cs
     if($LASTEXITCODE){throw 'C# compilation failed'}
     & $Zig c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -o "$out\WeaveDX.dll" native.cpp -ld3d11
     if($LASTEXITCODE){throw 'C++ compilation failed'}

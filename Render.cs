@@ -14,10 +14,12 @@ internal static class DX {
     }
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]static extern IntPtr LoadLibraryW(string name);
     [DllImport("kernel32.dll",ExactSpelling=true)]static extern IntPtr GetProcAddress(IntPtr module,string symbol);
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]static extern IntPtr GetModuleHandleW(string name);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]internal static extern IntPtr GetModuleHandleW(string name);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate int DlssgCommand(int operation);
     internal static DlssgCommand dlssgCommand,fsrVersion,uiStatus,bridgeStats,timing;
+    internal delegate void OutputSample(out long time,out uint count,out uint epoch);
+    internal static OutputSample outputSample;
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate int CameraInputs(IntPtr motion,IntPtr depth,int w,int h);
     internal static CameraInputs cameraInputs;
@@ -80,12 +82,12 @@ internal static class DX {
     internal static Count fw_count;
     internal static Renderer fw_is_d3d12;
     internal static Status fw_status,deviceStatus;
-    static T Export<T>(IntPtr m,string name) where T:class{
+    internal static T Export<T>(IntPtr m,string name) where T:class{
         var p=GetProcAddress(m,name);
         if(p==IntPtr.Zero)throw new EntryPointNotFoundException(name);
         return (T)(object)Marshal.GetDelegateForFunctionPointer(p,typeof(T));
     }
-    internal static IntPtr render;
+    internal static IntPtr render,finishNr;
     internal static void Start(string folder,string gameRoot,bool requireUnityLoad) {
         var unityPlugin=Path.Combine(Path.Combine(Path.Combine(gameRoot,"VaM_Data"),"Plugins"),"WeaveDX.dll");
         var native=requireUnityLoad?unityPlugin:(File.Exists(unityPlugin)?unityPlugin:Path.Combine(folder,"WeaveDX.native"));
@@ -93,6 +95,7 @@ internal static class DX {
         var m=LoadLibraryW(native);
         if(m==IntPtr.Zero)throw new IOException("WeaveDX load failed");
         fw_submit=Export<Submit>(m,"fw_submit");fw_count=Export<Count>(m,"fw_count");
+        if(!requireUnityLoad)finishNr=GetProcAddress(m,"fw_finish_nr_v1");
         lean=!requireUnityLoad&&GetProcAddress(m,"fw_timing_v1")!=IntPtr.Zero;
         if(lean&&GetProcAddress(m,"fw_camera_inputs_v1")!=IntPtr.Zero)
             cameraInputs=Export<CameraInputs>(m,"fw_camera_inputs_v1");
@@ -107,6 +110,8 @@ internal static class DX {
         var opti=GetModuleHandleW("winmm.dll");
         if(!requireUnityLoad&&opti!=IntPtr.Zero&&GetProcAddress(opti,"FrameWeaveBridgeStatsV1")!=IntPtr.Zero)
             bridgeStats=Export<DlssgCommand>(opti,"FrameWeaveBridgeStatsV1");
+        if(bridgeStats!=null&&GetProcAddress(opti,"FrameWeaveOutputV1")!=IntPtr.Zero)
+            outputSample=Export<OutputSample>(opti,"FrameWeaveOutputV1");
         if(!requireUnityLoad&&opti!=IntPtr.Zero)nativeInput=GetProcAddress(opti,"FrameWeaveNativeInputV1");
         if(!requireUnityLoad && opti!=IntPtr.Zero && GetProcAddress(opti,"FrameWeaveNrSubmitV1")!=IntPtr.Zero &&
            GetProcAddress(opti,"FrameWeaveNrStatusV1")!=IntPtr.Zero){
@@ -366,7 +371,7 @@ public sealed class WeaveCamera:MonoBehaviour{
     float lastFov;
     void OnApplicationFocus(bool focused){if(focused)checkTargets=true;}
     bool direct,sharpOnly,profileFrame,cameraInputs;
-    bool NativeFg {get{return direct&&nativeInput&&!sharpOnly&&owner.Dlssg&&!owner.NvidiaNr&&owner.Strength<=0;}}
+    bool NativeFg {get{return direct&&nativeInput&&!sharpOnly&&owner.Dlssg&&!owner.LegacyActive&&!owner.NvidiaNr&&owner.Strength<=0;}}
     static bool Lost(RenderTexture tex){return !tex||!tex.IsCreated();}
     bool TargetsLost(){
         if(Lost(scene)||(!direct&&Lost(color))||(frame.motion!=IntPtr.Zero&&(Lost(mv)||Lost(z)))||
@@ -462,6 +467,7 @@ public sealed class WeaveCamera:MonoBehaviour{
     float jitterX,jitterY;
     static readonly List<RenderTexture> retired=new List<RenderTexture>();
     static readonly List<int> due=new List<int>();
+    internal static int RenderSize(int pixels,int quality){return quality<0?pixels:Mathf.RoundToInt(pixels*Ratios[quality]);}
     static readonly float[] Ratios={.5f,.58f,2f/3,1f/3,1f/1.3f,1};
     static readonly int depthID=Shader.PropertyToID("_CameraDepthTexture");
     static readonly int motionID=Shader.PropertyToID("_CameraMotionVectorsTexture");
@@ -544,6 +550,7 @@ public sealed class WeaveCamera:MonoBehaviour{
         requestedMode=DepthTextureMode.None;
     }
     internal void Detach(WeaveCamera next=null){
+        legacy.Close();
         Restore();
         ReleaseDepth();
         if(presenter)presenter.enabled=false;
@@ -603,7 +610,9 @@ public sealed class WeaveCamera:MonoBehaviour{
         baseSr=DX.fw_count(0);baseSharp=DX.fw_count(1);reset=3;
         owner.Report("Camera "+cam.name+" "+w+"x"+h+" -> "+ow+"x"+oh+" mode="+(nativeInput?"native":q.ToString())+" gameMSAA="+gameSamples+" direct="+direct+" vectors="+(!sharpOnly)+" up="+(up!=null)+" sharp="+(sharp!=null));
     }
+    readonly LegacyNr legacy=new LegacyNr();
     void Retire(){
+        legacy.Close();
         StopOverlay();
         foreach(var t in new[]{scene,color,mv,z,up,sharp})if(t!=null){retired.Add(t);due.Add(Time.frameCount+12);}
         scene=color=mv=z=up=sharp=null;
@@ -637,8 +646,7 @@ public sealed class WeaveCamera:MonoBehaviour{
         if(!owner)enabled=false;
     }
     void EnsureTargets(int ow,int oh,int q){
-        float s=q<0?1f:Ratios[q];
-        int w=Mathf.RoundToInt(ow*s),h=Mathf.RoundToInt(oh*s);
+        int w=RenderSize(ow,q),h=RenderSize(oh,q);
         int samples=finalColor&&cam.allowMSAA&&cam.actualRenderingPath==RenderingPath.Forward?
             Mathf.Max(1,QualitySettings.antiAliasing):1;
         if(gameSamples!=samples||w!=frame.w||h!=frame.h||ow!=frame.ow||oh!=frame.oh||q!=frame.q||
@@ -764,9 +772,20 @@ public sealed class WeaveCamera:MonoBehaviour{
         }catch(Exception ex){Fail(ex);}
         finally{Restore();}
     }
+    bool previousPost;
     void SubmitImage(RenderTexture input,IntPtr motion=default(IntPtr),IntPtr depth=default(IntPtr)){
+        bool processed=false;
+        bool useLegacy=owner.LegacyActive&&hasMotion&&hasDepth&&mv&&z&&owner.LegacyValues["Intensity"]>0;
+        bool post=useLegacy&&!nativeInput&&up&&owner.LegacyValues["NRBeforeDLSS"]==0;
+        if(post!=previousPost){reset=3;previousPost=post;}
+        if(useLegacy){
+            if(!post)processed=legacy.Process(owner,cam,input,mv,z,direct?scene:color,reset>0,false);
+        }else {
+            legacy.Close();
+            if(owner.LegacyActive)owner.legacyFrames=0;
+        }
         // Avoid leaving color bound as an RTV when RCAS immediately reads it.
-        if(!direct){
+        if(!direct&&!processed){
             if(finalColor)Graphics.CopyTexture(input,color);
             else Graphics.Blit(input,color);
         }
@@ -786,9 +805,20 @@ public sealed class WeaveCamera:MonoBehaviour{
         if(DX.fw_submit(slot,ref submission)!=0){
             submittedFrame=Time.frameCount;
             if(nativeInput)GL.IssuePluginEvent(DX.nativeInput,frame.nr==1?2:1);
-            try{GL.IssuePluginEvent(DX.render,slot);}
+            try{GL.IssuePluginEvent(DX.render,post?32+slot:slot);}
             finally{if(nativeInput)GL.IssuePluginEvent(DX.nativeInput,0);}
             GL.InvalidateState();
+            if(post){
+                // Reuse the SR output after its read into the old model's private input.
+                // Always complete the slot, even during model warm-up or fallback.
+                try{
+                    if(code==0&&DX.fw_count(0)>baseSr)
+                        legacy.Process(owner,cam,up,mv,z,up,frame.reset!=0,true);
+                }finally{
+                    GL.IssuePluginEvent(DX.finishNr,slot);
+                    GL.InvalidateState();
+                }
+            }
             if(code==0 && serial>2){
                 if((showNative&&!nativeInput)||(nativeInput&&frame.nr==0&&frame.amount<=0))display.image=original;
                 else if(frame.amount>0 && DX.fw_count(1)>baseSharp && DX.fw_count(4)==0)display.image=sharp;

@@ -3,7 +3,7 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 out=here.parent/'dist'
 out.mkdir(exist_ok=True)
-name='FrameWeave-0.2.9-preview-Win64'
+name='FrameWeave-0.3.0-preview-Win64'
 def hash256(b):return hashlib.sha256(b).hexdigest()
 src=(here/'Setup.cs').read_text(encoding='utf8')
 links=[]
@@ -11,10 +11,15 @@ for url,size,digest in re.findall(r'"([^"\n]+/releases/download/[^|]+)\|(\d+)\|(
     base,tag,file=url.rsplit('/',2)
     links.append(f'<li><a href="https://github.com/{base.replace("/download","/tag")}/{tag}">{base.split("/")[1]} {tag}</a>　<a href="https://github.com/{url}">{file}</a>　{int(size)/1e6:.1f} MB<br>SHA-256 <code>{digest}</code></li>')
 assert len(links)==4
-pic=(here/'Panel.png').read_bytes()
-guide=(here/'Guide.html').read_text(encoding='utf8').replace('{{PACKAGES}}',''.join(links)).replace('src="Panel.png"','src="data:image/png;base64,'+base64.b64encode(pic).decode()+'"')
-(out/'FrameWeave-0.2.9-preview-使用教程.html').write_text(guide,encoding='utf8')
-start="""帧织 FrameWeave v0.2.9 预览版 · Windows 64 位
+guide=(here/'Guide.html').read_text(encoding='utf8').replace('{{PACKAGES}}',''.join(links))
+for image in ('Panel.png','../docs/images/legacy-nr.png','../docs/images/monitor.png'):
+    encoded=base64.b64encode((here/image).read_bytes()).decode('ascii')
+    guide=guide.replace(f'src="{image}"',f'src="data:image/png;base64,{encoded}"')
+if re.search(r'<img\b[^>]*src="(?!data:image/png;base64,)', guide):
+    raise RuntimeError('Missing inline illustration in offline guide')
+for title in ('使用教程','Guide-zh-CN'):
+    (out/f'FrameWeave-0.3.0-preview-{title}.html').write_bytes(guide.encode('utf8'))
+start="""FrameWeave v0.3.0 预览版 · Windows 64 位
 请先解压整个文件夹，打开“使用教程.html”查看图文教程和第三方组件说明。
 
 1. 先安装 BepInEx 5 x64，确认 VaM 1.22 能以桌面模式启动，再退出游戏。
@@ -36,9 +41,9 @@ RX 6000 及更新显卡可以选通用版，在 F10 中选择 FSR 4 实验模式
 
 选 9 独立检测默认 DX11 设备、DLSS 和 NVIDIA NR，无需启动游戏。使用已安装文件或 Cache 内的配套依赖，不检测帧生成。
 本版安装器已内置 Intel PresentMon 2.6.1 x64 和许可。已安装用户用本版 Setup.exe 选 6 即可补装，原依赖包不变。
-F10 → 高级设置 → 性能监控 → 开始监控。仅点击「实测 30 秒」时启动 PresentMon 并请求管理员权限。详见性能监控指南.txt。
+F10 → 性能监控 → 开始监控。仅点击「实测 30 秒」时启动 PresentMon 并请求管理员权限。详见性能监控指南.txt。
 
-高级设置中可选择渲染相机、录制快捷键，在“DLSS 5 风格”中对比画面与分享预设。详见 DLSS-NR设置指南.txt。
+系统设置中可选择渲染相机、录制快捷键。在“神经渲染”中可对比画面与分享预设。可选的旧版 NR 需本机已有 VamDlssNr 1.0.3 匹配组件，详见 DLSS-NR设置指南.txt。
 
 安装时遇到占用会自动重试。按提示关闭相关程序，输入 R 再试。若本版替换文件时意外中断，请保留 PluginBackups 和 .fw- 暂存目录，重新选择相同的游戏目录并按提示输入 R 恢复。恢复完成后再安装。\n安装前会备份同名文件及旧版 VamDlssNr。请保留 PluginBackups 下的安装记录。
 切勿把安装包直接放进 BepInEx 插件目录。请保留原始分发 ZIP，分享时不要包含 Cache、游戏文件或个人设置。
@@ -53,8 +58,8 @@ files['DLSS-NR设置指南.txt']=nr_txt
 monitor=(here.parent/'docs/performance-monitor.md').read_text(encoding='utf8')
 files['性能监控指南.txt']=re.sub(r'^#{1,2} ','',monitor,flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
 for pattern in ('docs/performance-monitor.md','docs/presentation.md','tests/MonitorTests.cs','release/PresentMon-LICENSE.txt','backend/*.h','backend/*.py','backend/*.cpp','backend/*.md','*.cs','*.h','native.cpp',
-                'LICENSE','THIRD_PARTY.md','README.md','OptiScaler.ini','build.ps1','test-settings.ps1',
-                'release/Setup.cs','release/GpuCheck.cs','release/GpuProbe.cpp','release/ProbeNR.sha256','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/test_presentmon.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.2.9-preview.md','docs/benchmarks.md'):
+                'LICENSE','THIRD_PARTY.md','README.md','GLOSSARY.md','docs/roadmap.md','docs/adr/*.md','docs/images/*.png','docs/release-v0.2.9-preview.md','OptiScaler.ini','build.ps1','test-settings.ps1',
+                'release/Setup.cs','release/GpuCheck.cs','release/GpuProbe.cpp','release/ProbeNR.sha256','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/test_presentmon.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.3.0-preview.md','docs/benchmarks.md'):
     for path in here.parent.glob(pattern):
         files['Source/'+path.relative_to(here.parent).as_posix()]=path.read_bytes()
 # Fixed update layout for installers that already have the v1 dependencies.

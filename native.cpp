@@ -274,6 +274,23 @@ extern "C" UNITY_INTERFACE_EXPORT void UNITY_INTERFACE_API UnityPluginUnload(){
     if(unityGraphics)unityGraphics->UnregisterDeviceEventCallback(deviceEvent);
     if(renderer12)clear12();unityD3d12v5=nullptr;dev12=nullptr;queue12=nullptr;unityGraphics=nullptr;unityInterfaces=nullptr;
 }
+// DX11 post-SR NR runs on the Unity render thread between two events.
+// Keep the submitted references and slot until the matching finish event.
+static void releaseFrame(Frame& f){
+    drop(f.color);drop(f.motion);drop(f.depth);drop(f.result);drop(f.finalTex);
+}
+API void __stdcall fw_finish_nr_v1(int slot){
+    if(slot<0||slot>=16||renderer12)return;
+    AcquireSRWLockExclusive(&lock);
+    Frame f=frames[slot];frames[slot]={};
+    ReleaseSRWLockExclusive(&lock);
+    if(!f.color)return;
+    // Include the model in image processing, never charge it to RCAS.
+    GpuTime::step(3);
+    if(!error&&!deviceFault&&f.amount>0&&!sharpError)rcas(f,f.result);
+    GpuTime::step(4);
+    releaseFrame(f);
+}
 static void __stdcall process(int slot){
     if(slot==21 && !renderer12){
         if(healthy()){
@@ -295,9 +312,11 @@ static void __stdcall process(int slot){
     if(slot==18){GpuTime::step(1);return;}
     if(slot==19){GpuTime::step(5);return;}
     if(slot==20){GpuTime::abort();GpuTime::invalidate();return;}
+    const bool deferred=!renderer12&&slot>=32&&slot<48;
+    if(deferred)slot-=32;
     if(slot<0||slot>=16)return;
     AcquireSRWLockExclusive(&lock);
-    Frame f=frames[slot];frames[slot]={};
+    Frame f=frames[slot];if(!deferred)frames[slot]={};
     ReleaseSRWLockExclusive(&lock);
     if(!f.color)return;
     if(!renderer12&&!dev){f.color->GetDevice(&dev);dev->GetImmediateContext(&ctx);}
@@ -309,12 +328,21 @@ static void __stdcall process(int slot){
     GpuTime::step(2);
     bool good=renderer12?run12(f,slot):(!error&&(f.q<0||run(f)));
     if(!renderer12&&!good&&!deviceFault)healthy();
-    GpuTime::step(3);
     if(!good)InterlockedIncrement(&skips);
-    else if(f.amount>0 && !sharpError&&!renderer12)rcas(f,f.q<0?f.color:f.result);
+    if(deferred){
+        if(good&&f.dlssg)measure();
+        if(!good){
+            AcquireSRWLockExclusive(&lock);
+            frames[slot].amount=0;
+            ReleaseSRWLockExclusive(&lock);
+        }
+        return;
+    }
+    GpuTime::step(3);
+    if(good && f.amount>0 && !sharpError&&!renderer12)rcas(f,f.q<0?f.color:f.result);
     GpuTime::step(4);
     if(good && f.dlssg && f.q>=0)measure();
-    drop(f.color);drop(f.motion);drop(f.depth);drop(f.result);drop(f.finalTex);
+    releaseFrame(f);
 }
 API void* fw_open(const wchar_t* path){
     if(!path||wcslen(path)>=MAX_PATH)return nullptr;

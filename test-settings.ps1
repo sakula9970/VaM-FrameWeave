@@ -41,6 +41,39 @@ function Assert-Config($route){
     if(!$route.Same([Routes]::Read($a,$b)) -or !$a.Data.Contains('Note=KeepMe ; preserved')){throw 'Roundtrip'}
     if($a.Get('DlssNr','Enabled') -ne ($route.Adapter -eq 1).ToString()){throw 'Adapter'}
 }
+$legacy=[Routes]::ImportLegacy([Ini]::new("[General]`nIntensity = 0.6010858`nPasses = 2`nStyle = 2`n[Strength]`nLocalTone = 1`nLocalStructure = 1.32"))
+if($legacy['Intensity'] -ne 60 -or $legacy['Style'] -ne 2 -or $legacy['Passes'] -ne 2 -or $legacy['LocalStructure'] -ne 132){throw 'VamDlssNr import'}
+$r=$state.Copy()
+$r.Adapter=3
+$r.Legacy=$legacy
+if(!$r.Nr.Same($state.Nr) -or $state.Legacy['Intensity'] -ne 100){throw 'Old and modern NR settings leaked'}
+foreach($mode in 0,3,1,3,0){
+    $r.Adapter=$mode
+    Assert-Config $r
+}
+if($legacy['NRBeforeDLSS'] -ne 1 -or $legacy['ControlMask'] -ne 0 -or $legacy['Softness'] -ne 12){throw 'Legacy defaults'}
+$mask="[General]`nNRBeforeDLSS=false`n[Mask]`nSoftness=64`nControlMask=true`n"
+$regions='Scene','Head','Torso','Limbs','Genitals','Clothing'
+foreach($part in $regions){$mask+="$($part)Intensity=0.66`n$($part)Tone=1.75`n$($part)Structure=0.69`n"}
+$r.Legacy=[Routes]::ImportLegacy([Ini]::new($mask))
+$r.Adapter=3
+Assert-Config $r
+if($r.Legacy['NRBeforeDLSS'] -ne 0 -or $r.Legacy['ControlMask'] -ne 1 -or $r.Legacy['Softness'] -ne 64){throw 'Mask import'}
+foreach($part in $regions){
+    if($r.Legacy[$part+'Intensity'] -ne 66 -or $r.Legacy[$part+'Tone'] -ne 175 -or $r.Legacy[$part+'Structure'] -ne 69){throw "Region $part"}
+}
+foreach($key in 'HeadIntensity','TorsoStructure','ControlMask','Softness','NRBeforeDLSS','SceneTone'){
+    $copy=$r.Copy()
+    $copy.Legacy[$key]=999
+    $rejected=$false
+    try{$copy.Validate($true)}catch{$rejected=$true}
+    if(!$rejected -or $r.Same($copy)){throw "Invalid legacy $key accepted or leaked"}
+}
+$r.Legacy['Intensity']=101
+$rejected=$false
+try{$r.Validate($true)}catch{$rejected=$true}
+if(!$rejected){throw 'Invalid old blend accepted'}
+'Passed VamDlssNr 1.0.3 import, isolated settings, blend bounds and route persistence.'
 foreach($index in 0..3){
     $r=$state.Copy()
     $r.Nr['WorkingScale']=55
@@ -228,12 +261,12 @@ foreach($engine in 0..2){
 foreach($engine in 0..2){
     foreach($sr in $false,$true){
         foreach($fg in $false,$true){
-            foreach($nr in 0,1){
+            foreach($nr in 0,1,3){
                 $r=$state.Copy()
                 $r.ChooseFg($engine)
                 $r.EnableFg=$fg
                 $r.Adapter=$nr
-                $need=$fg -or ($nr -eq 1)
+                $need=$fg -or ($nr -ne 0)
                 if($r.NeedsNativeInput($sr,$false,$false) -ne (!$sr -and $need)){throw "Independent FG=$fg NR=$nr SR=$sr engine=$engine"}
                 if($r.NeedsNativeInput($sr,$false,$true) -eq $sr){throw 'FG transition input'}
                 if($r.NeedsNativeInput($true,$true,$false) -ne $need){throw 'Native detail input'}

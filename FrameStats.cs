@@ -20,8 +20,37 @@ internal sealed class FrameStats {
     internal long At(int i){return ticks[(head+i)%Capacity];}
     internal double Seconds {get{return count<2?0:(At(Count)-At(0))/(double)Hz;}}
     internal double Live,Average,P95,P99,Low,Peak;
+    // Five half-second readings span about two seconds. Use the render
+    // timestamps for the rate, independent of the Unity update cadence.
+    readonly long[] outputTicks=new long[5];
+    readonly uint[] outputCounts=new uint[5];
+    int outputLength;
+    uint outputEpoch;
+    internal double Output {get;private set;}
+    internal void MeasureOutput(long time,uint presents,uint epoch){
+        Output=0;
+        if(count==0||time<At(0)||time<=0||At(Count)-time>Hz/2){
+            outputLength=0;return;
+        }
+        if(outputLength>0){
+            long dt=time-outputTicks[outputLength-1];
+            // Unsigned deltas allow a normal UINT wrap but reject a counter reset.
+            uint delta=unchecked(presents-outputCounts[outputLength-1]);
+            if(epoch!=outputEpoch||dt<=0||dt>Hz||delta==0||delta>int.MaxValue)outputLength=0;
+        }
+        outputEpoch=epoch;
+        if(outputLength==outputTicks.Length){
+            outputLength--;
+            Array.Copy(outputTicks,1,outputTicks,0,outputLength);
+            Array.Copy(outputCounts,1,outputCounts,0,outputLength);
+        }
+        outputTicks[outputLength]=time;
+        outputCounts[outputLength++]=presents;
+        if(outputLength>=2)
+            Output=unchecked(presents-outputCounts[0])*(double)Hz/(time-outputTicks[0]);
+    }
     internal void Clear(){
-        head=count=0;Live=Average=P95=P99=Low=Peak=0;
+        head=count=outputLength=0;Live=Average=P95=P99=Low=Peak=Output=0;
         Array.Clear(graph,0,graph.Length);
     }
     internal void Push(long q){
@@ -75,6 +104,12 @@ internal sealed class BoardStats {
     static readonly object gate=new object();
     static IntPtr module;
     internal volatile string Summary="GPU —    显存 —";
+    // Publish matched values without parsing the localized status line on the UI thread.
+    internal sealed class MemoryReading {
+        internal readonly double Used,Total;
+        internal MemoryReading(ulong used,ulong total){Used=used/1073741824.0;Total=total/1073741824.0;}
+    }
+    internal volatile MemoryReading Vram;
     internal volatile int Load=-1;
     internal volatile bool Stop;
     internal void Start(string gpu){
@@ -95,11 +130,14 @@ internal sealed class BoardStats {
                 while(!Stop){
                     Util u;Memory m;
                     Load=nvmlDeviceGetUtilizationRates(device,out u)==0?(int)u.gpu:-1;
-                    Summary="GPU "+(Load<0?"—":Load+"%")+"    显存 "+(nvmlDeviceGetMemoryInfo(device,out m)==0?
-                        String.Format(CultureInfo.InvariantCulture,"{0:F1} / {1:F1} GiB",m.used/1073741824.0,m.total/1073741824.0):"—");
+                    var memory=nvmlDeviceGetMemoryInfo(device,out m)==0&&m.total>0?
+                        new MemoryReading(m.used,m.total):null;
+                    Vram=memory;
+                    Summary="GPU "+(Load<0?"—":Load+"%")+"    显存 "+(memory==null?"—":
+                        String.Format(CultureInfo.InvariantCulture,"{0:F1} / {1:F1} GiB",memory.Used,memory.Total));
                     System.Threading.Thread.Sleep(1000);
                 }
             }finally{nvmlShutdown();}
-        }catch(Exception){Load=-1;Summary="GPU —    显存 —";}
+        }catch(Exception){Vram=null;Load=-1;Summary="GPU —    显存 —";}
     }
 }

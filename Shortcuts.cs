@@ -100,7 +100,7 @@ public sealed partial class FrameWeave {
         if((toggle||access)&&!Typing()){
             int mods=ModifiersHeld(held),expected=ModifiersOf(shortcut);
             if(access&&mods==(Ctrl|Shift)&&(main==KeyCode.None||expected==0)){
-                showRecovery=false;opened=true;advanced=true;menu=false;
+                showRecovery=false;opened=true;advanced=true;menu=false;compact=false;popup=null;
                 ResetNrPage();tab=ShortcutTab;
                 canvas.gameObject.SetActive(true);Draw();return;
             }
@@ -111,8 +111,10 @@ public sealed partial class FrameWeave {
                 return;
             }
         }
-        if(opened&&down(KeyCode.Escape)){
+        if(opened&&down(KeyCode.Escape)&&!Typing()){
+            if(popup!=null){popup=null;menu=false;Draw();return;}
             if(nrHelp){nrHelp=false;Draw();}
+            else if(compact){compact=false;Draw();}
             else if(menu)Change(delegate{});
             else if(advanced)Advanced();
             else Close();

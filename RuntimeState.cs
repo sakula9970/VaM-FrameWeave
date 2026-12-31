@@ -121,6 +121,9 @@ public sealed partial class FrameWeave {
     string nrState="等待日志",fgState="待确认",partialLine="";
     string RuntimeText(){
         if(session.Adapter==0)return "神经渲染已关";
+        if(session.Adapter==3)return legacyError!=null?"旧版 NR 已回退 · "+legacyError:
+            session.Legacy["Intensity"]==0?"VamDlssNr  ·  混合 0%  ·  原图直通":
+            "VamDlssNr  ·  "+(legacyFrames>0?"已处理 "+legacyFrames+" 帧":"等待输入")+"  ·  混合 "+session.Legacy["Intensity"]+"%";
         if(session.Adapter==2)return amdLoaded?"AMD 组件已载入 · 效果未验证":"AMD 组件未载入";
         if(DX.nrStatus!=null){
             int count=DX.nrStatus(0);

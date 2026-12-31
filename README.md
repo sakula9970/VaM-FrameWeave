@@ -1,21 +1,70 @@
-# 帧织 FrameWeave · v0.2.9 预览版
+# FrameWeave · v0.3.0 预览版
 
-为 VaM 1.22 桌面模式开发的中文图形插件。默认按 **F10** 切换面板，分别设置超分、帧生成、RCAS 锐化和神经渲染。插件会识别 DX11 / DX12，面板顶部显示当前渲染路径。
+为 **VaM 1.22 桌面模式**开发的中文图形插件。按 **F10** 打开控制中心，分别设置超分辨率、帧生成和神经渲染（NR）。想保留原生分辨率时，可以只开插帧。调人物光影时，可以把面板收成窄侧栏，按住按钮对照原图。
 
-**[DX11 性能监控](docs/performance-monitor.md)**　F10 → 高级设置 → 性能监控。查看基础帧、1% Low、帧时间曲线、GPU 与桥接耗时，并导出 TXT。安装器内置 Intel PresentMon 2.6.1 x64，已安装用户用本版 Setup.exe 选择 6 即可补装。仅点击实测时启动该工具并请求 Windows 授权。
+**[下载 Windows x64 安装包](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.0-preview/FrameWeave-0.3.0-preview-Win64.zip)**　·　[中文安装教程](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.0-preview/FrameWeave-0.3.0-preview-Guide-zh-CN.html)　·　[SHA-256](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.0-preview/FrameWeave-0.3.0-preview-Win64.zip.sha256)　·　[版本更新](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.0-preview)
 
-**快捷键**　打开高级设置 → 快捷键，可录制主键与 Ctrl、Shift、Alt 的组合，也可以一键使用 Ctrl + F8、Shift + F9 或恢复 F10。录制后点“确认使用”，按 Esc 取消。快捷键单独保存，即时生效。默认 F10 与 OFXR 冲突时，按 Ctrl + Shift + F8 直达改键页。忘记快捷键可退出游戏后在 BepInEx/config/local.vam.frameweave.cfg 的 [Panel] 下将 Shortcut 改为 F10。
+已有完整安装的用户，退出 VaM 后运行新版 **Setup.exe**，选 **6** 即可保留配置升级。通用运行库沿用上一版。可选的旧版 NR 需要本机已有的 [VamDlssNr 1.0.3 组件](docs/nr-guide.md#本地组件)。
 
-**[更新说明](docs/release-v0.2.9-preview.md)**　新增 [NR 模型实时切换](docs/nr-guide.md)、[呈现优化](docs/presentation.md)和安装器独立 GPU 自检，优化 DX11 插帧和异常恢复。已安装用户可下载新版安装器选 6，依赖未变。旧版在线更新不会替换 Setup.exe。
+![FrameWeave v0.3.0 控制中心，DLSS-G 3× 下的输出帧率、基础帧 1% Low 与整卡显存占用](release/Panel.png)
 
-**[下载 Windows x64 预览版](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.9-preview)**　·　[性能对照](docs/benchmarks.md)　·　[第三方组件](THIRD_PARTY.md)
+图为 DX11 测试环境下的实机界面。帧率仅用于展示读数位置，人物场景的表现取决于显卡、场景和渲染设置。
 
-![帧织面板，示例为 DX11 桥接到 DX12](release/Panel.png)
+## v0.3.0 有哪些变化
+
+- **常用设置放在一页。** 在控制中心切换开关、画质档位、倍率和风格。点左侧导航进入详细设置，底部可查看待应用的更改。面板记住上次访问的页面，支持缩放和关闭动效。
+- **分开看输出帧率和基础帧率。** 控制中心统计包含生成帧的 DXGI 呈现次数，同时显示基础帧 1% Low 和整卡显存。性能监控页保留 Unity 基础 FPS、帧时间曲线和 GPU 分段耗时。
+- **增加旧版 NR 兼容模式。** 保留标准、自然、电影三种风格、六区调节和超分前后处理。新版 NVIDIA NR 另有写实、动漫、电影、仿旧版预设，支持保存和分享 6 组自定义参数。
+
+## 界面预览
+
+<details>
+<summary>超分辨率与帧生成 · 画质档位、模型和倍率</summary>
+
+两项分别选择 DLSS、FSR 或 XeSS。DLSS 超分支持自动、K、L、M。DLSS 帧生成支持 A 标准、B 画质优先、C 性能优先。可用倍率取决于显卡、驱动和运行库。
+
+![超分辨率设置，画质档位、模型预设与 INT8 加速](docs/images/super-resolution.png)
+
+![帧生成设置，倍率、模型预设与 UI 分离](docs/images/frame-generation.png)
+
+</details>
+
+<details>
+<summary>神经渲染 · 新版调色、旧版 NR 和窄侧栏</summary>
+
+新版可调皮肤、环境、光影与色彩。点击滑杆旁的数字直接输入，按住「按住看原图」对比，点问号查看当前页的说明。
+
+![NVIDIA NR 风格调节](docs/images/nr-style.png)
+
+旧版从本地读取匹配的组件和配置。选择「旧版 NR」后可调画面混合、局部色调、局部结构与处理次数。新旧参数分开保存。
+
+![旧版 NR 的风格和混合参数](docs/images/legacy-nr.png)
+
+| 超分前后处理 | 窄侧栏调节人物分区 |
+| --- | --- |
+| ![旧版 NR 的处理顺序](docs/images/legacy-order.png) | ![窄侧栏调节头部与头发](docs/images/nr-sidebar.png) |
+
+[查看 NR 设置指南和本地组件要求](docs/nr-guide.md)
+
+</details>
+
+<details>
+<summary>性能监控 · 如何判断插帧是否生效</summary>
+
+在场景载入完成后保持游戏在前台，点击「开始监控」。控制中心读取最近约 2 秒的输出计数，性能监控页显示基础 FPS。启动时未开插帧，控制中心会标明「Unity · 未插帧」。
+
+![与控制中心同一轮的性能监控页面，显示 Unity 基础帧率、帧间隔、GPU 占用和实测入口](docs/images/monitor.png)
+
+DXGI 计数包含 Windows 后续可能丢弃的帧。若要核对显示事件率、丢弃率和显示间隔 P99，点击「实测 30 秒」。只有这一步会启动安装包内的 Intel PresentMon 并请求 Windows 授权。停止监控前可导出 TXT 报告。
+
+[监控使用指南](docs/performance-monitor.md) · [帧率术语](GLOSSARY.md) · [历史性能对照](docs/benchmarks.md)
+
+</details>
 
 ## 安装
 
 1. 准备好 Windows 10/11 x64、.NET Framework 4.8、VaM 1.22 和 BepInEx 5 x64。用桌面模式启动一次，确认能正常运行，再保存场景并退出。
-2. 下载 Release 里的 **FrameWeave-0.2.9-preview-Win64.zip**。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.2.9-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
+2. 下载对应版本的 Windows x64 安装包。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.3.0-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
 3. 先备份 BepInEx、VaM_Data 下的 Plugins、游戏根目录的图形代理 DLL、OptiScaler 和 dlssg_sm86 文件夹及同名 INI。已有其他画质补丁时请先确认兼容性。
 4. 把 ZIP 解压到游戏目录外的可写目录，打开“使用教程.html”，阅读依赖说明。运行 `Setup.exe`，RTX 选择 1，通用 FSR 选择 2，需要 Radeon 实验组件才选 3。选中游戏目录下的 `VaM.exe`，核对路径后输入 Y。
 5. 首次安装需从 GitHub 下载约 1.55 GB 运行库，AMD 实验组件另需约 202 MB。离线安装可将[对应的原版 ZIP](THIRD_PARTY.md) 按原名放到安装器旁的 `Cache` 文件夹，安装器会逐包核对 SHA-256。
@@ -26,21 +75,19 @@
 
 ## 第一次使用
 
-首次安装所有效果默认关闭。桌面 DX11 下按 F10，可单独开启帧生成，超分可以保持关闭。若启动游戏时关闭了帧生成，开启后需要保存并重启。DX11 启动时已开启 DLSS 帧生成，可实时暂停、恢复或切换 2×、3×、4×。更换 A/B/C 预设或引擎仍需重启。保持窗口在前台观察插帧采样。
+首次安装时所有效果默认关闭。推荐先用桌面 DX11。右上角显示游戏图形接口，左下角显示显卡、分辨率和渲染路径。需要跨接口处理时会自动桥接至 DX12。VR 模式会暂停桌面渲染。原生 DX12 适配暂缓，本版未复测。
 
-| 功能 | 使用建议 |
+| 目标 | 操作 |
 | --- | --- |
-| 超分辨率 | DLSS、FSR、XeSS 可单独选择。DLSS 模型可选自动、K、L、M。 |
-| 帧生成 | DLSS 可选 A 标准、B 画质优先、C 性能优先。从 2× 开始试，再比较 3× 和 4×。FSR 插帧限 2×。 |
-| RCAS | 可独立开启。从 30% 开始试，出现白边就调低。 |
-| 神经渲染 | “DLSS 5 风格”为第三方图像处理功能，提供写实、动漫、电影和原版预设，支持 6 个自定义槽位。Radeon 路径仍在实验中。 |
-| DLSS 超分 INT8 | 仅为 RTX 20/30 提供实验选项。RTX 40 保持关闭。 |
+| 只开插帧 | 关闭超分，打开帧生成，从 2× 开始。若启动游戏时帧生成关闭，点「应用并保存」后重启 VaM。 |
+| 切换倍率 | DX11 启动时已加载 DLSS-G，可暂停、恢复或切换支持的 2×、3×、4×。更换引擎或 A/B/C 预设需保存并重启。FSR 插帧限 2×。 |
+| 看清发丝 | 尝试 DLSS 的「原生细节」。它保留全分辨率并暂停抖动与 RCAS。直接关闭超分时仍可单独开 RCAS，建议从 30% 开始。 |
+| 调人物光影 | 在「神经渲染」中选择适配器。新版 NVIDIA NR 支持实时调整风格、模型、处理次数和计算比例。旧版 NR 支持实时切换超分前后处理。 |
+| 使用实验选项 | DLSS 超分 INT8 仅供 RTX 20/30 尝试。RX 6000 及以上可尝试 [FSR 4 超分](docs/live-preview.md)，Radeon 实机效果待验证。 |
 
-**桌面 DX11 独立开关**　桌面 DX11 下，超分、帧生成、NVIDIA NR 可以分别开启或组合使用。关闭超分不会关闭插帧或 NR，也不会在后台运行 DLAA。保留原生分辨率时仍有深度、运动矢量与纹理复制开销。RTX 30、40、50 系列可在 F10 → 高级设置 → 图像设置中选择 NVIDIA 或关闭，当前场景就会切换 NR。首次启用需要加载模型。切换写实、动漫、电影及调整皮肤、光影滑块时可直接看效果。选择“应用并保存”保留设置，选择“重新读取”恢复磁盘上的参数。“性能与模型”支持实时切换模型、处理次数和计算比例（松开滑块提交）。处理顺序和重建方法需保存并重启。AMD 实验路径和旧后端不支持实时预览。
+**快捷键**　打开系统设置 → 快捷键，可录制主键与 Ctrl、Shift、Alt 的组合，也可以一键使用 Ctrl + F8、Shift + F9 或恢复 F10。录制后点“确认使用”，按 Esc 取消。快捷键单独保存，即时生效。默认 F10 与 OFXR 冲突时，按 Ctrl + Shift + F8 直达改键页。忘记快捷键可退出游戏后在 BepInEx/config/local.vam.frameweave.cfg 的 [Panel] 下将 Shortcut 改为 F10。
 
-DLSS 画质最右侧的“原生细节”适合近看发丝。此模式保留全分辨率画面，暂停 RCAS 和抖动，可搭配插帧和 NVIDIA NR。直接关闭超分时，RCAS 仍按独立开关工作。
-
-DX11 开启帧生成时会自动桥接至 DX12。DX12 使用原生后端。建议先试 DX11，安装器不会更改游戏启动参数。VR 模式会暂停桌面渲染。
+[本版说明](docs/release-v0.3.0-preview.md) · [开发方向与验收标准](docs/roadmap.md) · [第三方组件](THIRD_PARTY.md)
 
 ## 兼容性与反馈
 

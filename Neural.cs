@@ -57,10 +57,13 @@ public sealed class Neural
     };
     readonly Dictionary<string,int> values=new Dictionary<string,int>();
     public int this[string id] { get{return values[id];} set{values[id]=value;} }
-    public Neural(){foreach(var f in Fields)this[f.Id]=f.Default;}
-    public Neural Copy(){var n=new Neural();foreach(var f in Fields)n[f.Id]=this[f.Id];return n;}
-    public bool Same(Neural b){foreach(var f in Fields)if(this[f.Id]!=b[f.Id])return false;return true;}
-    public void Validate(){foreach(var f in Fields)f.Encode(this[f.Id]);}
+    readonly Spec[] schema;
+    public Neural():this(Fields){}
+    internal Neural(Spec[] specs){schema=specs;foreach(var f in schema)this[f.Id]=f.Default;}
+    internal Spec Find(string id){return Array.Find(schema,delegate(Spec f){return f.Id==id;});}
+    public Neural Copy(){var n=new Neural(schema);foreach(var f in schema)n[f.Id]=this[f.Id];return n;}
+    public bool Same(Neural b){if(schema!=b.schema)return false;foreach(var f in schema)if(this[f.Id]!=b[f.Id])return false;return true;}
+    public void Validate(){foreach(var f in schema)f.Encode(this[f.Id]);}
     public void Read(Ini ini){
         foreach(var f in Fields)this[f.Id]=f.Decode(ini.Optional("DlssNr",f.Id));
         Validate();

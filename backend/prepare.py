@@ -51,6 +51,8 @@ edit('with_dx12/dx11_with_dx12_sc.cpp','b81d3e2819d62b13674e20c8590ee3db202c7baa
     sample.BeforePresent(_bufferCount);
     auto result = _fgSwapChain->Present(SyncInterval, ValidPresentFlags(_fgSwapChain, SyncInterval, Flags));
     sample.Done(result);
+    if (sample.on && State::Instance().currentSwapchain == this)
+        FrameWeaveBridge::SampleOutput(_fgSwapChain, result);
     FrameWeaveUI::recompose = false;
     FrameWeaveUI::Presented(SUCCEEDED(result) ? presentQueue : nullptr);
     asyncBridge.Presented(this);'''),

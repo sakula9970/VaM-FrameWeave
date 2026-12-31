@@ -2,6 +2,7 @@
 #pragma once
 #include <atomic>
 #include <chrono>
+#include <mutex>
 
 // Wall time on the DX11 present thread. Never calls slDLSSGGetState (a
 // destructive counter read), changes MaxFrameLatency or forces a GPU drain.
@@ -9,6 +10,30 @@ namespace FrameWeaveBridge {
 using Clock=std::chrono::steady_clock;
 inline std::atomic<int> values[16]{};
 inline std::atomic<bool> enabled{false};
+// Only the presenting thread touches DXGI. The UI reads one coherent snapshot,
+// never a swap-chain pointer. Count includes generated presents, even when the
+// requested multiplier isn't reached. It does not filter compositor drops.
+static std::mutex outputLock;
+static uintptr_t outputChain;
+static unsigned outputEpoch,outputCount;
+static long long outputTime;
+static void SampleOutput(IDXGISwapChain* chain,HRESULT result){
+    static thread_local Clock::time_point next{};
+    auto now=Clock::now();
+    if(now<next)return;
+    next=now+std::chrono::milliseconds(100);
+    UINT count=0;
+    bool valid=result==S_OK && chain->GetLastPresentCount(&count)==S_OK;
+    LARGE_INTEGER qpc;
+    QueryPerformanceCounter(&qpc);
+    std::unique_lock<std::mutex> lock(outputLock,std::try_to_lock);
+    if(!lock)return;
+    auto id=reinterpret_cast<uintptr_t>(chain);
+    if(!valid||id!=outputChain)++outputEpoch;
+    outputChain=id;
+    outputTime=valid?qpc.QuadPart:0;
+    outputCount=count;
+}
 static long long us(Clock::time_point t) {
     return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now()-t).count();
 }
@@ -78,6 +103,13 @@ struct Sample {
         win={};win.rate=values[0].load();
     }
 };
+}
+extern "C" __declspec(dllexport) void __cdecl FrameWeaveOutputV1(long long* time,unsigned* count,unsigned* epoch){
+    using namespace FrameWeaveBridge;
+    std::lock_guard<std::mutex> lock(outputLock);
+    *time=outputTime;
+    *count=outputCount;
+    *epoch=outputEpoch;
 }
 extern "C" __declspec(dllexport) int __cdecl FrameWeaveBridgeStatsV1(int op){
     using namespace FrameWeaveBridge;

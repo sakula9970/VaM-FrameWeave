@@ -1,21 +1,21 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>帧织 FrameWeave v0.2.9 预览版使用教程</title>
+<title>FrameWeave v0.3.0 预览版使用教程</title>
 <style>
 *{box-sizing:border-box}body{background:#f5f3ee;color:#272622;margin:0;font:16px/1.8 "Microsoft YaHei",sans-serif}main,header div{max-width:940px;margin:auto;padding:24px}header{background:#1d1c19;color:white}header small,header a{color:#ff9d47}h1{font-size:34px;margin:.2em 0}h2{margin:1.6em 0 .5em;border-bottom:1px solid #cac6bb;padding-bottom:5px}h3{font-size:18px}nav a{margin-right:18px}a{color:#864000}section,aside{padding:16px 22px;border-radius:12px;background:white;margin:14px 0}aside{border-left:4px solid #fa7911}img{display:block;width:100%;max-width:760px;margin:12px auto;border-radius:12px}figcaption{font-size:14px;color:#59564f;text-align:center}table{border-collapse:collapse;width:100%;background:white}td,th{padding:9px 12px;text-align:left;border-bottom:1px solid #e1ded6}th{background:#322f2a;color:white}td:first-child{font-weight:bold}code,kbd{background:#eae6dc;padding:3px 5px;border-radius:4px;overflow-wrap:anywhere}li{margin:7px 0}summary{cursor:pointer;color:#864000}p,li,td{overflow-wrap:anywhere}ol,ul{padding-left:1.4em}@media print{body{background:white}header,th,header a,header small{background:white;color:black}img{max-width:460px}table,section,img{break-inside:avoid}}
 </style></head>
-<body><header><div><small>FRAMEWEAVE　/　v0.2.9 预览版　 ·　WINDOWS x64</small>
-<h1>帧织 · 安装与使用教程</h1>
-<p>VaM 1.22 桌面模式　 ·　 DX11 / DX12　 ·　 默认 F10 打开面板</p>
+<body><header><div><small>FRAMEWEAVE　/　v0.3.0 预览版　 ·　WINDOWS x64</small>
+<h1>FrameWeave · 安装与使用教程</h1>
+<p>VaM 1.22 桌面模式　 ·　 推荐 DX11　 ·　 默认 F10 打开面板</p>
 <nav><a href="#install">开始安装</a><a href="#start">第一次设置</a><a href="#tune">画质与模型</a><a href="#help">排错</a><a href="#undo">卸载恢复</a><a href="#cache">离线安装</a></nav></div></header>
 <main>
-<aside><b>先把 ZIP 解压到游戏目录以外的可写文件夹。</b> 本包内的 Setup.exe 已嵌入独立插件、原生模块和 Intel PresentMon 2.6.1 x64。大型运行库在安装时取得。无需旧版 VaM DLSS 插件，也无需在场景中添加脚本。</aside>
+<aside><b>先把 ZIP 解压到游戏目录以外的可写文件夹。</b> 本包内的 Setup.exe 已嵌入独立插件、原生模块和 Intel PresentMon 2.6.1 x64。大型运行库在安装时取得。常规功能可独立运行。仅“旧版 NR”需要自己已有的匹配组件，详见<a href="#legacy">旧版 NR</a>。</aside>
 <h2 id="install">01　准备与安装</h2>
 <p>适用于 Windows 10/11 x64、.NET Framework 4.8 和已能正常启动的 VaM 1.22 桌面版。提前安装 <a href="https://github.com/BepInEx/BepInEx/releases">BepInEx 5 x64</a> 并启动一次，检查游戏目录有 <code>BepInEx\core\BepInEx.dll</code>。建议显卡驱动保持更新。VR 会暂停本插件的桌面渲染。</p>
 <ol>
 <li>保存场景，退出目标游戏。建议先备份自定义图形插件及配置。游戏盘预留约 4 GB，安装器所在磁盘预留约 2 GB。为减少路径长度问题，尽量使用较短的目录。</li>
 <li>双击 <b>Setup.exe</b>，输入下表中的数字再回车。首次使用请先查阅<a href="#cache">第三方组件与使用条款</a>。安装器未做商业代码签名，请核对分发来源与校验值。</li>
 <li>选择目标游戏目录的 <b>VaM.exe</b>，如发现 ReShade，先按下文选择是否保留，确认路径后输入 <kbd>Y</kbd> 回车。等到出现“安装完成”。无需修改启动参数或把安装器复制到游戏目录。</li>
-<li>用原来的桌面快捷方式启动。首次建议用 DX11。默认按 <kbd>F10</kbd>，看到“帧织”和显卡型号即说明面板已加载。新安装的超分、帧生成、锐化和神经渲染均为关闭状态，顶部可能显示“原生”或“已暂停”。</li></ol>
+<li>用原来的桌面快捷方式启动。首次建议用 DX11。默认按 <kbd>F10</kbd>，左上角显示 FrameWeave 和版本号，左下角显示显卡型号。首次安装时超分、帧生成、锐化和神经渲染均为关闭状态。</li></ol>
 <table><tr><th>选项</th><th>适用情况</th></tr>
 <tr><td>1　NVIDIA</td><td>推荐给 GeForce RTX，默认选择 DLSS 超分与 DLSS 帧生成引擎。</td></tr>
 <tr><td>2　通用</td><td>AMD、Intel 或其他显卡，默认选择 FSR。可在面板改为 XeSS。各引擎仍有显卡和驱动要求。</td></tr>
@@ -44,17 +44,17 @@
 <p>安装器将已有的 <code>BepInEx\plugins\VamDlssNr</code>、FrameWeave、同名运行库和配置移至备份区，接着安装默认配置。请勿叠加其他插帧或图形代理。其他位置的旧插件请自行停用。检测到未知的 winmm.dll、version.dll 或其他冲突文件时会停止，请勿直接覆盖。</p>
 <h2 id="start">02　分别设置超分、帧生成和神经渲染</h2>
 <img src="Panel.png" alt="DX11 桥接模式下的 FrameWeave 主页和开关">
-<figcaption>面板示例。橙色表示选中。图中仅演示控件位置，实际状态以自己的游戏为准。</figcaption>
+<figcaption>控制中心实机截图。橙色表示选中，左侧输出帧率包含生成帧。截图用于演示读数，场景性能以本机为准。</figcaption>
 <section>
 <b>以 RTX 4070 SUPER 为例</b>
 <ol>
-<li>桌面 DX11 可独立运行帧生成和 NVIDIA 神经渲染。需要降低内部渲染分辨率时打开“超分辨率”，选 <b>DLSS → 性能 → 自动</b>。查看底部累计提交是否持续增加。DLSS 画质最右侧的“原生细节”保留全分辨率并暂停抖动和 RCAS。关闭超分时 RCAS 仍由独立开关控制。若刚换过引擎，请先保存并重启。</li>
+<li>桌面 DX11 可独立运行帧生成和 NVIDIA 神经渲染。需要降低内部渲染分辨率时打开“超分辨率”，选 <b>DLSS → 性能 → 自动</b>。点左下角查看当前渲染路径。DLSS 画质最右侧的“原生细节”保留全分辨率并暂停抖动和 RCAS。关闭超分时 RCAS 仍由独立开关控制。若刚换过引擎，请先保存并重启。</li>
 <li>打开“帧生成”总开关，选择 <b>DLSS → C → 2×</b>。桌面 DX11 下超分可以保持关闭。实验性 UI 分离针对加载框和左下角菜单，使用 ReShade 时自动回退。先用 2× 确认正常，再试 3× 或 4×。倍率栏只负责选择倍率，关闭请用右侧总开关。</li>
-<li>如果启动游戏时帧生成处于关闭状态，开启后点击右下角<b>应用并保存</b>，完全退出并重启 VaM 才能生效。仅重新加载场景不会应用新引擎。DX11 启动时已加载 DLSS 插帧后，可保持窗口在前台暂停和恢复，等待三次连续采样确认。本版已集成实时倍率功能。选择 2×、3× 或 4× 并点击“应用并保存”即可切换，等面板确认。更换 A/B/C 预设仍需重启。底部“当前设置”显示当前会话的选择。</li>
-<li>保持窗口在前台，等待素材加载完成，播放有动作的场景。连续观察“插帧采样”是否多次显示目标倍率，例如 2× 对应 2 帧。偶发 1 帧可能来自失焦、启动或采样时机。此数字是抽查结果，准确显示帧率可用 PresentMon 复核。</li>
+<li>如果启动游戏时帧生成处于关闭状态，开启后点击右下角<b>应用并保存</b>，完全退出并重启 VaM 才能生效。仅重新加载场景不会应用新引擎。DX11 启动时已加载 DLSS 插帧后，可保持窗口在前台暂停和恢复，等待三次连续采样确认。本版已集成实时倍率功能。选择 2×、3× 或 4× 并点击“应用并保存”即可切换，等面板确认。更换 A/B/C 预设仍需重启。点底部状态查看更改明细。</li>
+<li>保持游戏在前台，等待素材加载完成。在控制中心点击“开始监控”，查看含生成帧的输出帧率。点“查看性能监控”对照 Unity 基础帧率。要确认 Windows 显示事件及丢弃情况，再点“实测 30 秒”。</li>
 <li>需要停用全部效果时，分别关闭超分、帧生成、神经渲染与 RCAS，应用并保存，根据面板提示决定是否重启。</li></ol>
 </section>
-<p><b>左上方图形接口随游戏启动方式变化。</b> DX11 在使用帧生成、XeSS 超分或 NVIDIA 神经渲染时会显示“桥接至 DX12”。DX12 使用原生后端。安装器不改游戏本体、启动参数或发丝资源。DX12 需要本身就能正常运行 DX12 的游戏环境。本包不含测试副本的 DX12 发丝修复，遇到发丝或启动异常请回到 DX11。</p>
+<p><b>右上角显示游戏图形接口，左下角显示当前运行路径。</b> DX11 在使用帧生成、XeSS 超分或 NVIDIA 神经渲染时会显示“桥接至 DX12”。原生 DX12 适配暂缓，本次未复测。安装器不改游戏本体、启动参数或发丝资源。DX12 需要本身就能正常运行 DX12 的游戏环境。本包不含测试副本的 DX12 发丝修复，遇到发丝或启动异常请回到 DX11。</p>
 <p>DLSS 初始化异常时，插件会暂停画面处理。设备正常时切换超分开关可重试，设备丢失时请重启游戏。</p>
 <h2 id="tune">03　画质、模型与高级设置</h2>
 <table><tr><th>选项</th><th>建议</th></tr>
@@ -63,26 +63,32 @@
 <tr><td>帧生成预设</td><td>A 标准，B 画质优先，C 性能优先。若字幕或边缘有伪影，可比较 B 与 C 或降低倍率。RTX 40 多帧依赖第三方补丁。</td></tr>
 <tr><td>FSR 4 超分（实验）</td><td>选 2 或 5 安装。按 F10 → 超分辨率 → FSR → FSR 4，打开超分、应用并保存，重启。RX 6000 对应 Navi 2 INT8，RX 7000 对应 INT8，RX 9000 对应 FP8。由后端按设备选择，无需 DLSS INT8 补丁。DX11 通过 DX12 桥接。请以底部实际运行版本为准。若设备未提供 FSR 4，则优先选择可用的 FSR 3。异常时选回 FSR 3.1 并重启。尚无 Radeon 实机验证。</td></tr>
 <tr><td>FSR / XeSS</td><td>超分与帧生成可分开选。FSR 插帧限 2×。XeSS 的倍率取决于设备。已初始化、已启用等状态不能证明实际显示倍率。</td></tr>
-<tr><td>DLSS INT8</td><td>主页补丁限 RTX 20/30 和 DLSS 超分，实验功能。FSR 插帧与此项不兼容。RTX 40 保持关闭。</td></tr>
-<tr><td>RCAS</td><td>高级设置 → 图像设置。先试 30%，有白边或发丝闪烁就降低。锐化、画质档、抖动、曝光和界面缩放即时生效。</td></tr></table>
+<tr><td>DLSS INT8</td><td>“超分辨率”页的加速补丁限 RTX 20/30 和 DLSS 超分，实验功能。FSR 插帧与此项不兼容。RTX 40 保持关闭。</td></tr>
+<tr><td>RCAS</td><td>画面增强。先试 30%，有白边或发丝闪烁就降低。锐化、画质档、抖动、曝光和界面缩放即时生效。</td></tr></table>
 <section><b>可选的神经渲染</b>
-<p>打开“高级设置 → 图像设置”，根据设备选择 NVIDIA 或 AMD 实验路径。到“DLSS 5 风格”选写实、动漫、电影或参考 VamDlssNr 的原版风格。该名称指插件内的第三方风格处理，不能据此认定获得官方 DLSS 5 支持。</p>
-<p>“我的预设”有 6 个槽位。先保存当前风格，再点“导出选中预设”，打开分享目录即可发送 TXT 文件。导入时先放入分享目录，选择槽位，确认导入后点“载入”。点“应用并保存”可保留到下次启动。</p>
+<p>打开“神经渲染”，可选旧版 NR、NVIDIA 或 AMD 实验。右上角可切换窄侧栏，点击数字直接输入，按住“按住看原图”对比。新版 NVIDIA 的“仿旧版”预设使用当前模型和 60% 混合。要用旧版模型，请选“旧版 NR”。NR 为第三方图像处理功能。</p>
+<details id="legacy"><summary>旧版 NR 如何启用</summary>
+<p>桌面 DX11、RTX 30 / 40 / 50 可尝试。只支持 VamDlssNr 1.0.3 构建 1B41E01D。FrameWeave 优先从本机已有备份中校验并复制所需组件。未找到时请按包内“DLSS-NR设置指南.txt”放置文件。本包不分发这些组件，请勿同时加载旧插件。</p>
+<img src="../docs/images/legacy-nr.png" alt="旧版 NR 的三种基础风格与混合参数">
+<p>在“风格调节”中选标准、自然或电影，点“读取旧版配置”可导入本地参数。“人物分区”可调整六个区域。在“性能与模型”中实时切换超分前后处理。超分后处理的像素通常更多，显存和耗时也可能增加。</p></details>
+<p>新版“我的预设”有 6 个槽位。先保存当前风格，再点“导出选中预设”，打开分享目录即可发送 TXT 文件。导入时先放入分享目录，选择槽位，确认导入后点“载入”。点“应用并保存”可保留到下次启动。</p>
 <p>桌面 DX11 的 NVIDIA NR 可在“画面对比”里并排或分割查看原图和处理结果。冻结输入不会暂停游戏。点击右上角问号查看各项说明。详见安装包内的 DLSS-NR设置指南.txt。</p>
-<p>“高级设置 → 渲染相机”可检查 DX11 桌面相机。MMD 运镜优先使用自动跟随，异常时点“重新检测”或手动选择输出相机。</p>
-<p>NVIDIA 路径适用于 RTX 30 / 40 / 50。建议先用“性能与模型 → 流畅 40%”、超分后处理、单次、模型 25。稳定后再试均衡 50%。独立神经渲染模型与主页 INT8 选项分开。桌面 DX11 可实时预览 NVIDIA 开关和风格，查看已处理帧数。模型、处理次数可实时切换，计算比例在松开滑块时生效。处理顺序与重建方法仍需保存后重启。AMD 只映射部分参数，组件载入并不能证明效果。若掉帧明显，先关神经渲染。</p></section>
+<p>“系统设置 → 渲染相机”可检查 DX11 桌面相机。MMD 运镜优先使用自动跟随，异常时点“重新检测”或手动选择输出相机。</p>
+<p>NVIDIA 路径适用于 RTX 30 / 40 / 50。新版建议先用“性能与模型 → 流畅 40%”、超分后处理、单次。稳定后再试均衡 50%。独立神经渲染模型与超分 INT8 选项分开。桌面 DX11 可实时预览 NVIDIA 开关和风格，查看已处理帧数。模型、处理次数可实时切换，计算比例在松开滑块时生效。处理顺序与重建方法仍需保存后重启。AMD 只映射部分参数，组件载入并不能证明效果。若掉帧明显，先关神经渲染。</p></section>
 <h3>呈现优化</h3>
-<p>桌面 DX11 下打开高级设置 → 呈现优化，可检查浮层冲突，选择自动、强制置顶或关闭。默认自动模式仅在游戏位于前台、覆盖显示器且检测到重叠浮层时调整窗口。是否进入独立翻转由 Windows 决定，可通过性能监控实测确认。</p>
+<p>桌面 DX11 下打开呈现优化，可检查浮层冲突，选择自动、强制置顶或关闭。默认自动模式仅在游戏位于前台、覆盖显示器且检测到重叠浮层时调整窗口。是否进入独立翻转由 Windows 决定，可通过性能监控实测确认。</p>
 <h3>性能监控与实测</h3>
-<p>桌面 DX11 下按 F10 → 高级设置 → 性能监控 → 开始监控。关闭面板后可查看浮窗。普通监控无需管理员权限。点击“实测 30 秒”才启动 Intel PresentMon 并请求 Windows 授权。授权后保持游戏在前台，实测结束后可导出 TXT 报告。</p>
+<p>控制中心显示输出帧率、基础帧 1% Low 和整卡显存占用。已加载插帧时，输出帧率按最近约 2 秒的 DXGI 呈现计数计算，包含 Windows 后续可能丢弃的帧。关闭插帧启动时显示 Unity 基础帧率。要看游戏本身的渲染速度，进入“性能监控”。</p>
+<details><summary>展开查看性能监控页</summary><img src="../docs/images/monitor.png" alt="性能监控的基础帧率、间隔曲线与实测入口"></details>
+<p>桌面 DX11 下按 F10 → 性能监控 → 开始监控。关闭面板后可查看浮窗。普通监控无需管理员权限。点击“实测 30 秒”才启动 Intel PresentMon 并请求 Windows 授权。授权后保持游戏在前台，实测结束后可导出 TXT 报告。</p>
 <p>本版安装器已内置 <a href="https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.1">PresentMon 2.6.1 x64</a> 和 MIT 许可。旧安装器不会自动补装该工具，已安装用户用本版 Setup.exe 选 6 即可。无需另行下载或更换依赖包。详见“性能监控指南.txt”。</p>
 <h2 id="help">04　常见问题</h2>
 <ul>
 <li><b>如何保留 ReShade</b>　桌面 DX11 下，请按<a href="#reshade">保留 ReShade 的步骤</a>操作。安装完成后检查 OptiScaler.ini 的 <code>[Plugins]</code> 下是否为 <code>LoadReShade=true</code>。不要重复加载。</li>
 <li><b>景深、MXAO 或 RTGI 没变化</b>　用 DisplayDepth 检查能否区分远近。切换画质后按相机实际输入尺寸重新检查深度缓冲，必要时启用清屏前复制。使用 ReShade 时，实验性 UI 分离自动回退。</li>
-<li><b>F10 与 OFXR 冲突</b>　当前为默认 F10 时，按 <kbd>Ctrl + Shift + F8</kbd> 直接打开“高级设置 → 快捷键”。点击 <kbd>Ctrl + F8</kbd> 或 <kbd>Shift + F9</kbd> 即可切换。也可点“录制新按键”，按下组合键，点“确认使用”。Esc 取消。改键立即生效，单独保存。若其他插件也使用 F10，建议选择完全不同的主键。</li>
+<li><b>F10 与 OFXR 冲突</b>　当前为默认 F10 时，按 <kbd>Ctrl + Shift + F8</kbd> 直接打开“系统设置 → 快捷键”。点击 <kbd>Ctrl + F8</kbd> 或 <kbd>Shift + F9</kbd> 即可切换。也可点“录制新按键”，按下组合键，点“确认使用”。Esc 取消。改键立即生效，单独保存。若其他插件也使用 F10，建议选择完全不同的主键。</li>
 <li><b>忘记当前按键</b>　退出游戏，在 <code>BepInEx\config\local.vam.frameweave.cfg</code> 的 <code>[Panel]</code> 下查看 <code>Shortcut</code>，改为 <code>Shortcut = F10</code> 可恢复默认。也可以直接改为 <code>Shortcut = F8 + LeftControl</code>。无需删除整个配置文件。</li>
-<li><b>F10 没反应</b>　查看 <code>BepInEx\LogOutput.log</code> 中是否有 FrameWeave 0.2.9。检查快捷键冲突、桌面模式及旧版插件残留。快捷键保存在 <code>BepInEx\config\local.vam.frameweave.cfg</code>。</li>
+<li><b>F10 没反应</b>　查看 <code>BepInEx\LogOutput.log</code> 中是否有 FrameWeave 0.3.0。检查快捷键冲突、桌面模式及旧版插件残留。快捷键保存在 <code>BepInEx\config\local.vam.frameweave.cfg</code>。</li>
 <li><b>帧生成在启动后自动关闭</b>　若上次开启帧生成时启动中断，本次会在创建设备前停用插帧，并打开面板显示上次记录的阶段。强制结束加载中的游戏也可能触发。超分、锐化、倍率和预设保留。需要重试时，打开帧生成并保存，再启动游戏。请保留 OptiScaler.log 和游戏日志。</li>
 <li><b>Win10 兼容性</b>　DLSS 插帧在未手动指定时跳过 Agility SDK 自动升级。保留 [FSR] 下显式设置的 FsrAgilitySDKUpgrade。尚未在 Win10 的 RTX 3080 上验证。</li>
 <li><b>帧生成一直为 1</b>　确认引擎已加载，检查面板中的当前倍率，并将游戏窗口保持在前台。检查显卡驱动和 Windows 硬件加速 GPU 调度设置。查阅 <code>OptiScaler.log</code> 与 <code>dlssg_sm86\logs</code>。</li>
@@ -93,7 +99,7 @@
 <p>退出游戏，重新运行同版 Setup.exe，选 <b>4</b>，选择同一个 VaM.exe 并输入 Y。安装前的文件从 <code>PluginBackups\FrameWeave\Installer220</code> 恢复。卸载时移出的组件和当前配置保存在对应记录的 <code>removed</code> 下，确认恢复无误后可自行清理该次已卸载的备份。安装期间请保留备份和 active.txt，避免移动或改名。安装器不会清除游戏产生的日志。</p>
 <p>手动排查时可查看该次记录的 before.txt 和 before 文件夹。插件主体位于 <code>BepInEx\plugins\FrameWeave</code>，Unity 模块为 <code>VaM_Data\Plugins\WeaveDX.dll</code>。启动配置为根目录 <code>OptiScaler.ini</code> 和 <code>dlssg_sm86.ini</code>。后端还使用 OptiScaler、dlssg_sm86 文件夹及 winmm.dll、version.dll、nvngx_dlss.dll、nvngx_dlssg.dll。AMD 额外使用 FrameWeaveRuntime\AMD。请勿只删面板 DLL。</p>
 <h2 id="cache">06　离线安装与第三方组件</h2>
-<p>游戏目录下的 winmm.dll 为内置 FrameWeave 修改版后端。大型运行库由安装器自动从 GitHub 下载下列固定版本并逐包校验 SHA-256。前三项合计约 1.55 GB，选项 3 另需约 202 MB。离线使用时将对应的原版 ZIP 原名放入与 Setup.exe 同级的 <code>Cache</code> 文件夹，无需解压。请先阅读上游许可、说明及压缩包内的第三方声明，各组件、模型和显卡运行库适用各自条款。分享时使用原始帧织分发 ZIP，避免夹带下载缓存或游戏文件。</p>
+<p>游戏目录下的 winmm.dll 为内置 FrameWeave 修改版后端。大型运行库由安装器自动从 GitHub 下载下列固定版本并逐包校验 SHA-256。前三项合计约 1.55 GB，选项 3 另需约 202 MB。离线使用时将对应的原版 ZIP 原名放入与 Setup.exe 同级的 <code>Cache</code> 文件夹，无需解压。请先阅读上游许可、说明及压缩包内的第三方声明，各组件、模型和显卡运行库适用各自条款。分享时使用原始 FrameWeave 分发 ZIP，避免夹带下载缓存或游戏文件。</p>
 <ul>{{PACKAGES}}</ul>
 <p>安装器源码及校验文件随包提供。仅在自己信任的 VaM 桌面环境使用。本包不包含 VaM 游戏、授权信息、人物、场景或测试程序。</p>
 </main></body></html>

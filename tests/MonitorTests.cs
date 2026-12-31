@@ -7,8 +7,39 @@ using System.Collections.Generic;
 
 static class MonitorTests {
     static void Check(bool ok,string msg){if(!ok)throw new Exception(msg);}
+    static void OutputRates(){
+        var s=new FrameStats();
+        long half=FrameStats.Hz/2;
+        for(int i=1;i<=5;i++){
+            s.Push(i*half);
+            s.MeasureOutput(i*half,(uint)(10+60*i),1);
+            if(i==1)Check(s.Output==0,"need two readings");
+        }
+        Check(Math.Abs(s.Output-120)<.01,"post-FG counter");
+        s.Push(6*half);s.MeasureOutput(6*half,340,1);
+        Check(Math.Abs(s.Output-105)<.01,"partial generation and rolling window");
+        s.Push(7*half);s.MeasureOutput(7*half,600,2);
+        Check(s.Output==0,"new swap chain");
+        s.Push(8*half);s.MeasureOutput(8*half,3,2);
+        Check(s.Output==0,"counter reset");
+        s.Push(9*half);s.MeasureOutput(9*half,3,2);
+        Check(s.Output==0,"no new presents");
+        s.Clear();s.Push(10*half);s.MeasureOutput(9*half,90,2);
+        s.Push(11*half);s.MeasureOutput(11*half,uint.MaxValue-14,2);
+        Check(s.Output==0,"reject pre-warmup samples");
+        s.Push(12*half);s.MeasureOutput(12*half,15,2);
+        Check(Math.Abs(s.Output-60)<.01,"unsigned counter rollover");
+        s.Push(15*half);s.MeasureOutput(13*half,45,2);
+        Check(s.Output==0,"expired output");
+        s.MeasureOutput(15*half,105,2);
+        s.Push(16*half);s.MeasureOutput(16*half,135,2);
+        Check(Math.Abs(s.Output-60)<.01,"recovered");
+        s.Clear();Check(s.Output==0,"clear output");
+        Console.WriteLine("PASS measured output, partial generation, chain changes, rollover, expiry and reset");
+    }
     const string Header="ProcessID,SwapChainAddress,QPCTime,Dropped,msUntilDisplayed,PresentMode\n";
     static void Main(string[] args){
+        OutputRates();
         var data=new FrameStats();
         long tick=FrameStats.Hz/100;
         for(int i=0;i<=99;i++)data.Push(i*tick);

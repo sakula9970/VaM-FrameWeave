@@ -6,9 +6,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-[assembly: System.Reflection.AssemblyVersion("0.2.9.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.2.9-preview")]
-[BepInPlugin("local.vam.frameweave","FrameWeave","0.2.9")]
+[assembly: System.Reflection.AssemblyVersion("0.3.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.3.0-preview")]
+[BepInPlugin("local.vam.frameweave","FrameWeave","0.3.0")]
 public sealed partial class FrameWeave:BaseUnityPlugin
 {
     Font font;
@@ -156,11 +156,19 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     internal bool DetailAvailable {get{return ready&&!dx12&&session.Sr==0&&(Independent||(session.Adapter==0&&session.Fg==0));}}
     internal bool NativeDetail {get{return DetailAvailable&&srOn.Value&&quality.Value==5&&nativeDetail.Value;}}
     internal bool Independent {get{return !dx12&&DX.nativeInput!=IntPtr.Zero;}}
-    internal bool NativeInput {get{return Independent&&session.NeedsNativeInput(srOn.Value,NativeDetail,waitingFg||fgUnknown);}}
+    internal bool NativeInput {get{return Independent&&session.NeedsNativeInput(srOn.Value,NativeDetail,waitingFg||fgUnknown)
+        &&(session.Adapter!=3||LegacyActive||session.EnableFg||waitingFg||fgUnknown);}}
     public bool Active {get{return ready&&!renderSuspended&&!UnityEngine.XR.XRSettings.enabled&&
         (NativeInput||(NativeDetail?!Independent&&Dlssg:srOn.Value||Strength>0));}}
+    internal bool LegacyActive {get{return session.Adapter==3&&legacyError==null;}}
+    internal Neural LegacyValues {get{return session.Legacy;}}
+    internal string legacyError;
+    internal int legacyFrames;
+    internal void LegacyFailed(Exception ex){
+        legacyError=ex.Message;Logger.LogWarning("VamDlssNr fallback: "+ex);
+    }
     public bool NvidiaNr {get{return session.Adapter==1;}}
-    internal bool DlssColorUav {get{return !dx12&&session.Sr==0&&session.Adapter==0;}}
+    internal bool DlssColorUav {get{return !dx12&&session.Sr==0&&(session.Adapter==0||session.Adapter==3);}}
     // Keep sampling after suspension so that a resume can be verified.
     public bool Dlssg {get{return (session.EnableFg && session.Fg==0)||session.LiveFgRoute;}}
     // Code 5 only specifies equal input/output dimensions in the transport.
@@ -216,6 +224,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         useGUILayout=false;
         try{
             Config.SaveOnConfigSet=false;
+            motion=Config.Bind<bool>("Panel","Motion",true,"Short transitions in the control panel");
             scale=Config.Bind<float>("Panel","Scale",Mathf.Clamp(Screen.height/1080f,1,2),"UI scale");
             px=Config.Bind<float>("Panel","X",24f,"Left position");
             py=Config.Bind<float>("Panel","Y",36f,"Top position");
@@ -240,6 +249,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             apiName=dx12?"DX12":api==GraphicsDeviceType.Direct3D11?"DX11":api.ToString();
             store=new RouteStore(Paths.GameRootPath,dx12);
             ReadStartup(); saved=session.Copy(); draft=session.Copy();
+            savedChoice=lastAdapterChoice=draft.Adapter!=0?draft.Adapter:SystemInfo.graphicsDeviceVendorID==0x1002?2:1;
             if(session.Adapter==2){
                 try{AmdAdapter.Start(Paths.GameRootPath,SystemInfo.graphicsDeviceVendorID,session.Nr);amdLoaded=true;}
                 catch(Exception ex){Logger.LogWarning(ex);notice="AMD 适配器加载失败，详见日志";}
@@ -260,14 +270,21 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             session.DetectLiveRate(DX.dlssgCommand!=null);
             liveNr=DX.nrSubmit!=null&&session.Adapter!=2&&!session.Fsr4&&
                 SystemInfo.graphicsDeviceVendorID==0x10de&&System.Text.RegularExpressions.Regex.IsMatch(gpu,@"RTX [345]0\d\d");
+            if(session.Adapter==3){
+                try{CheckLegacy();}catch(Exception e){LegacyFailed(e);}
+            }
             Report("NR live controls="+liveNr);
             ready=true;
             Report("DLSS-G live rate control="+session.LiveRate);
             Report("Standalone "+ApiLabel()+" | "+gpu+" | SR "+(srOn.Value?Routes.Engines[session.Sr]:"off")+" | FG "+(session.EnableFg?Routes.Engines[session.Fg]:"off")+" | NR "+session.Adapter+" | RCAS "+Strength);
         }catch(Exception ex){Logger.LogError(ex);}
     }
-    void Advanced(){ClearShortcutEdit();ResetNrPage();advanced=!advanced;if(advanced)tab=0;menu=false;notice=null;Draw();}
-    void Close(){ClearShortcutEdit();ResetNrPage();opened=false;advanced=false;menu=false;canvas.gameObject.SetActive(false);}
+    void Advanced(){Navigate(advanced?HomeTab:0);}
+    void Close(){
+        ShowOriginal(false);RememberPage();ClearShortcutEdit();ResetNrPage();
+        opened=false;menu=false;popup=null;RestoreSubpage();
+        canvas.gameObject.SetActive(false);
+    }
     string ApplyHint(bool dirty,string idle){
         if(waitingFg)return "正在检查帧生成切换结果，请保持游戏在前台";
         if(notice!=null)return notice;
@@ -279,8 +296,8 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(pending.Length!=0)
             return (dirty?(live?"可切换超分模型，":"应用后，"):"已保存，")+pending+"需重启";
         if(live)return dirty?"应用后切换 DLSS 超分模型，无需重启":"点击应用以切换已读取的模型";
-        if(dirty&&liveNr&&(draft.Adapter!=saved.Adapter||!draft.Nr.Same(saved.Nr)))
-            return draft.Adapter==1?"NR 实时预览中，点击应用并保存以保留下次设置":"神经渲染已关，点击应用并保存以保留下次设置";
+        if(dirty&&liveNr&&(draft.Adapter!=saved.Adapter||!draft.Nr.Same(saved.Nr)||!draft.Legacy.Same(saved.Legacy)))
+            return draft.Adapter!=0?"NR 实时预览中，点击应用并保存以保留下次设置":"神经渲染已关，点击应用并保存以保留下次设置";
         return dirty?"点击应用并保存":idle;
     }
     bool CanApply(){
@@ -298,10 +315,15 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             throw new IOException("独立 INT8 模型需要 RTX 30 / 40 / 50");
         if(draft.Adapter==2 && SystemInfo.graphicsDeviceVendorID!=0x1002)
             throw new IOException("AMD 实验路径需要 Radeon 显卡，当前显卡不能应用");
+        if(draft.Adapter==3){
+            CheckLegacy();
+            if(session.Adapter==3&&legacyError!=null)throw new IOException("旧版 NR 异常，请先关闭后重新选择");
+        }
         if(draft.Adapter==2)AmdAdapter.Check(Paths.GameRootPath,SystemInfo.graphicsDeviceVendorID);
         PreviewNr();
         if(nrRetry)throw new IOException("正在切换神经渲染，请稍后保存");
         if(!draft.Same(saved)){store.Save(draft,supported);saved=draft.Copy();}
+        savedChoice=NrChoice;
         int previous=session.Model;
         session.ApplyLive(saved);
         bool changed=previous!=session.Model;
@@ -317,21 +339,42 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         try{if(store.RepairRewrite())Report("Restored saved settings after OptiScaler SaveXeFG");}
         catch(Exception e){Logger.LogWarning(e.Message);}
     }
-    void Reload(){if(waitingFg)return;StopCompare();CheckSaved();saved=store.Read();draft=saved.Copy();notice="已重新读取磁盘配置";}
+    void Reload(){
+        if(waitingFg)return;
+        RememberPage();StopCompare();CheckSaved();
+        saved=store.Read();draft=saved.Copy();
+        // With NR off the adapter is not encoded in the settings file. Restore the
+        // selection that accompanied the saved values, including its subpage.
+        if(saved.Adapter!=0)savedChoice=saved.Adapter;
+        lastAdapterChoice=savedChoice;
+        if(Section==3){LeaveNrPage();tab=nrTabs[NrChoice];RestoreSubpage();}
+        notice="已重新读取磁盘配置";
+    }
+    void CheckLegacy(bool checkMask=true){
+        if(!liveNr||!Independent)throw new IOException("旧版 NR 需要桌面 DX11 和 RTX 30 / 40 / 50");
+        if(DX.finishNr==IntPtr.Zero)throw new IOException("请同步更新 WeaveDX 渲染组件");
+        LegacyNr.Prepare();
+        if(checkMask&&draft.Legacy["ControlMask"]!=0)LegacyNr.PrepareMask();
+    }
     void PreviewNr(){
-        if(compareMode!=0&&(!CanCompare||N["ShowSkinMask"]!=0))StopCompare();
+        if(compareMode!=0&&(!CanCompare||draft.Nr["ShowSkinMask"]!=0))StopCompare();
         nrRetry=false;
         if(!ready||!liveNr||draft.Adapter==2)return;
+        if(draft.Adapter==3){
+            try{CheckLegacy();}catch(Exception e){notice=e.Message;return;}
+        }
+        if(!draft.Legacy.Same(session.Legacy))session.Legacy=draft.Legacy.Copy();
         if(!Independent&&draft.Adapter==1&&!srOn.Value){notice="独立输入需要新版后端和桌面 DX11";return;}
         if(draft.Adapter==session.Adapter&&draft.Nr.Same(session.Nr))return;
         Neural values=session.Nr.WithLiveValues(draft.Nr,DX.nrV2);
         if(draft.Adapter==session.Adapter&&values.Same(session.Nr))return;
         if(draft.Adapter==1||NvidiaNr){
-            var packet=new DX.NrPacket(draft.Adapter,session.Sr,values);
+            var packet=new DX.NrPacket(draft.Adapter==1?1:0,session.Sr,values);
             int slot=DX.nrSubmit(ref packet,DX.nrV2?System.Runtime.InteropServices.Marshal.SizeOf(typeof(DX.NrPacket)):84);
             if(slot<0){nrRetry=true;return;}
             GL.IssuePluginEvent(DX.nrApply,slot);
         }
+        if(draft.Adapter!=session.Adapter){legacyError=null;legacyFrames=0;}
         session.SetLiveNr(draft.Adapter,values);
     }
     void Change(Action change){
@@ -394,14 +437,16 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             scan=Time.unscaledTime+1;
         }
         if(!opened)return;
-        if(!advanced&&(drawnQuality!=quality.Value||drawnRate!=draft.Rate||drawnSr!=srOn.Value||drawnFg!=draft.EnableFg))Draw();
+        AnimateControls();
+        if(drawnWidth!=Screen.width||drawnHeight!=Screen.height||(!advanced||tab==SrTab||tab==FgTab)&&(drawnQuality!=quality.Value||drawnRate!=draft.Rate||drawnSr!=srOn.Value||drawnFg!=draft.EnableFg))Draw();
         Fit();
         if(Time.unscaledTime<sampleAt)return;
         sampleAt=Time.unscaledTime+.5f;
-        if(advanced&&tab==1&&nrPage==2&&!nrHelp)RefreshNrInfo();
+        if(advanced&&tab==1&&nrPage==2&&!nrHelp&&!compact&&!IsLegacyPage)RefreshNrInfo();
         if(advanced&&tab==5)RefreshCameraPage();
         if(advanced&&tab==PresentationTab)RefreshPresentationPage();
         if(advanced&&tab==7)RefreshPerf();
+        if(!advanced)RefreshHome();
         if(apiLabel!=null)apiLabel.text=ApiLabel();
         if(uiLabel!=null)uiLabel.text=UiSplitLabel();
         PollRuntime();

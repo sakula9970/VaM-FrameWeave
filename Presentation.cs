@@ -26,6 +26,7 @@ public sealed partial class FrameWeave {
     }
     void OnApplicationFocus(bool active){
         windowNext=0;
+        if(!active)ShowOriginal(false);
         if(!active&&profiling)InvalidateSample("窗口失焦");
         if(active||windowMode==null)return;
         BlurPresentation();

@@ -11,17 +11,17 @@ public sealed partial class FrameWeave {
             "RCAS 与强度|最终锐化，让边缘更清楚。强度高也会放大噪点和发丝锯齿。\n与 NR 强度独立，原生细节模式会暂停锐化。",
             "采样抖动|逐帧微移采样点，供时域超分累积细节。\n通常保持开启，出现异常闪动时可关掉对照。原生细节模式暂停。",
             "自动曝光|让超分算法自动估算曝光，与 NR 白点分开。\n缩放只改变插件面板大小，不调整画面分辨率。",
-            "应用与读取|实时预览满意后点「应用并保存」。\n重新读取会还原磁盘上的 NR 参数。关闭面板不会自动撤销风格改动。",
+            "旧版 NR|读取本机 VamDlssNr 1.0.3 备份。找不到时，按教程放入两份组件。\n仅限桌面 DX11 和 RTX 30 / 40 / 50。切换后请点「应用并保存」。",
         },
         new[]{
             "DLSS 5 风格 · 风格调节",
-            "推荐预设|写实保留纹理，动漫弱化细节，电影加强明暗，\n原版参考 VamDlssNr 的标准风格和 60% 画面混合。都保留性能设置。",
+            "推荐预设|写实保留纹理，动漫弱化细节，电影加强明暗，\n仿旧版保留当前模型。要用原模型请在神经渲染页选择「旧版 NR」。",
             "基础风格|只切换模型内部的风格。标准作基准，自然适合柔和观感，\n电影适合强调光影。同名推荐预设还会连带调整多项滑块。",
             "整体强度|0–200%，控制模型本身改动的幅度。越高改动越明显。\n画面混合控制最终采用多少结果。降强度通常不能节省推理耗时。",
             "局部色调|0–200%，调大范围的明暗起伏。调高加强光影塑形，\n脸上明暗过重时调低。它不直接控制色彩饱和度。",
             "局部结构|0–200%，影响细纹和局部对比。\n调高清晰感更强，也容易显毛孔和噪点。皮肤结构可单独调。",
             "皮肤结构|跟随时沿用局部结构。设为 0–200% 可单独调节皮肤纹理，\n过硬时调低。点复位回到跟随，建议保留自动蒙版。",
-            "重置全部 NR|恢复所有 NR 参数，包括模型、比例和处理顺序，\n保留适配器与已存槽位。单项复位只重置该项，加减键每次改 1%。",
+            "重置全部 NR|恢复所有 NR 参数，包括模型、比例和处理顺序，\n保留适配器与已存槽位。单项复位只重置该项，点击数值可直接输入。",
         },
         new[]{
             "DLSS 5 风格 · 我的预设",
@@ -76,31 +76,57 @@ public sealed partial class FrameWeave {
     };
     bool nrHelp;
     Sprite helpRing;
-    void HelpKey(){
+    void HelpKey(){Question("NrHelp",1015,Section==3?139:86,delegate{nrHelp=!nrHelp;Draw();});}
+    void Question(string id,int x,int y,System.Action action){
         // Keep the whole square clickable, including the transparent centre.
         if(helpRing==null){
             var tex=new Texture2D(80,80,TextureFormat.RGBA32,false);
-            for(int y=0;y<80;y++)for(int x=0;x<80;x++){
-                float a=x-39.5f,dy=y-39.5f;
+            for(int j=0;j<80;j++)for(int i=0;i<80;i++){
+                float a=i-39.5f,dy=j-39.5f;
                 float edge=Mathf.Abs(Mathf.Sqrt(a*a+dy*dy)-32);
-                tex.SetPixel(x,y,new Color(1,1,1,Mathf.Clamp01(3.1f-edge)));
+                tex.SetPixel(i,j,new Color(1,1,1,Mathf.Clamp01(3.1f-edge)));
             }
             tex.Apply(false,true);
             helpRing=Sprite.Create(tex,new Rect(0,0,80,80),new Vector2(.5f,.5f));
         }
-        int color=nrHelp?Accent:Paper;
-        var hit=Fill(body,"NrHelp",729,82,125,31,FieldBg);
-        var icon=Fill(hit.transform,"Ring",11,4,23,23,color,false);
-        icon.raycastTarget=false;
-        icon.sprite=helpRing;
-        var b=hit.gameObject.AddComponent<Button>();b.targetGraphic=hit;
-        b.navigation=new Navigation{mode=Navigation.Mode.None};
-        b.onClick.AddListener(delegate{nrHelp=!nrHelp;Draw();});
-        Label("?",740,82,23,31,15,color,true,true,true);
-        Label(nrHelp?"返回设置":"选项说明",762,82,80,31,14,color,true,true,true);
+        int color=nrHelp?Accent:Soft;
+        var hit=ButtonBase(id,x,y,34,34,action,false,true,true);
+        hit.color=ColorOf(Ink);
+        var icon=Fill(hit.transform,"Ring",7,7,20,20,color,false);
+        icon.raycastTarget=false;icon.sprite=helpRing;
+        Label("?",x,y,34,34,13,color,false,true,true);
     }
+    static readonly string[] legacyHelp={
+        "VamDlssNr 1.0.3  ·  旧版 NR",
+        "基础风格|向旧版模型传递标准、自然或电影风格。只修改风格，保留其他数值。",
+        "画面混合|0% 为原图，100% 为完整模型输出。要释放显存，请关闭 NR。",
+        "局部色调|调整模型重建明暗的强度。100% 为旧版默认。",
+        "局部结构|调整细节重建的强度。过高可能放大皮肤和发丝纹理。",
+        "处理次数|每次以上一次输出为输入。建议从 1 次开始，增加次数会占用更多显存。",
+        "读取旧版配置|读取风格、顺序、次数、全局参数及六区设置。保留当前开关。",
+        "出厂设置|恢复旧版全部参数，包括处理顺序和两个页面的分区设置。"
+    };
+    static readonly string[] legacyRegionsHelp={
+        "VamDlssNr 1.0.3  ·  分区控制",
+        "分区控制|六区共用一个开关。关闭时保留分区数值，整张画面使用全局参数。",
+        "边缘柔化|0 到 64 像素，默认 12。加大数值可柔化边界，也会影响邻近区域。",
+        "区域归类|头部包含头发。人物、服装以旧版材质识别为准，其他像素归到场景。",
+        "强度乘数|全局混合 60% × 分区强度 50% = 此区混合 30%。设为 0% 保留原图。",
+        "色调乘数|调节此区明暗重建。与全局色调相乘，结果上限 200%。",
+        "结构乘数|调节此区细节重建。衣料纹理过强时可尝试调低，结果上限 200%。",
+        "重置|数值旁的箭头只重置该项，点击数值可以直接输入。"
+    };
+    static readonly string[] legacyWorkHelp={
+        "VamDlssNr 1.0.3  ·  性能与模型",
+        "超分前|先按内部渲染尺寸处理，再超分。4K 性能档下，NR 处理 1920 × 1080。",
+        "超分后|先超分，再按输出尺寸处理。4K 输出下，NR 处理 3840 × 2160。",
+        "关闭超分|沿用原生尺寸，保留处理顺序。重新开启超分后恢复所选顺序。",
+        "处理次数|1 到 3 次。高分辨率下多次处理会明显增加显存需求和耗时。",
+        "切换顺序|实时重建旧版历史帧，切换时可能短暂停顿。锐化放在两者之后。",
+        "模型来源|使用本机旧版模型。新版的模型编号与计算比例不作用于旧版。"
+    };
     void DrawNrHelp(){
-        var rows=helpTopics[tab==0?0:tab==1?1+nrPage:tab+2];
+        var rows=IsLegacyPage&&tab>0?(tab==1?legacyHelp:tab==4?legacyWorkHelp:legacyRegionsHelp):helpTopics[tab==0?0:tab==1?1+nrPage:tab+2];
         Label(rows[0],36,126,672,35,16,Soft,true,literal:true);
         for(int i=1;i<rows.Length;i++){
             int y=165+(i-1)*48;

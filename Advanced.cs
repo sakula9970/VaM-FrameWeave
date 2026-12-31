@@ -19,47 +19,38 @@ public sealed class WeaveSlider : MonoBehaviour,IPointerDownHandler,IDragHandler
 public sealed partial class FrameWeave{
     int tab;
     static readonly string[] tabs={"图像设置","DLSS 5 风格","皮肤与环境","光影与色彩","性能与模型","渲染相机","快捷键","性能监控","呈现优化"};
-    static readonly string[] styles={"写实","动漫","电影","原版"};
+    static readonly string[] styles={"写实","动漫","电影","仿旧版"};
     static readonly string[] tips={
         "写实   自然光照，保留皮肤纹理，减少肤色偏移。",
         "动漫   减弱细碎纹理和面部起伏，保留色块与线条。属于风格调校。",
         "电影   加强局部明暗与色彩变化，适当压低高光边缘。",
-        "原版   参考 VamDlssNr，标准风格、画面混合 60%。保留当前模型和计算比例。"
+        "仿旧版   使用当前模型，混合 60%。要运行 VamDlssNr 请在神经渲染中选「旧版 NR」。"
     };
-    Neural N {get{return draft.Nr;}}
+    Neural N {get{return IsLegacyPage?draft.Legacy:draft.Nr;}}
     void DrawAdvanced(){
-        Fill(body,"Navigation",Left,75,Rail-10,435,Card);
-        Label("画面与风格",36,79,109,24,13,Accent,true);
-        Fill(body,"NavRule",32,305,106,1,FieldBg,false);
-        Label("工具与显示",36,309,109,24,13,Accent,true);
-        for(int i=0;i<tabs.Length;i++){
-            int k=i;
-            int y=i<5?108+i*40:337+(i-5)*42;
-            var item=Key("Tab"+i,tabs[i],25,y,Rail-24,35,
-                delegate{Change(delegate{ClearShortcutEdit();LeaveNrPage();tab=k;});},tab==i,true,15,flat:true);
-            item.alignment=TextAnchor.MiddleLeft;
-            item.rectTransform.anchoredPosition=new Vector2(37,-y);
-            item.rectTransform.sizeDelta=new Vector2(103,35);
-        }
-        Fill(body,"Page",Left+Rail,75,710,435,Card);
-        Label(nrHelp?"选项说明":tabs[tab],Inner+Rail,79,370,37,18,Paper,true,control:true);
-        if(tab<=4)HelpKey();
-        Fill(body,"TitleRule",Inner+Rail,119,674,1,FieldBg,false).raycastTarget=false;
-        // All page controls use the same local grid. Keep navigation and the footer fixed.
+        DrawPageHeader();
         var root=body;
-        body=Box(root,"PageContent",Rail,0,W-Rail,H);
-        try{ DrawPage(); }finally{body=root;}
+        if((!nrHelp&&Section==3&&(IsLegacyPage||tab==4))||tab==7)DrawPage();
+        else{
+            // Original preset and camera controls use a 746-unit grid.
+            float scale=Section==3?1.09f:1.135f;
+            body=Box(root,"PageContent",645-373*scale,(Section==3?194:142)-120*scale,746,510);
+            body.localScale=new Vector3(scale,scale,1);
+            try{DrawPage();}finally{body=root;}
+        }
         if(nrHelp){
-            Label("按 Esc 返回当前页，查看说明不会修改设置。",24,532,650,48,15,Soft,control:true);
-            Key("HelpBack","返回设置",720,536,152,40,delegate{nrHelp=false;Draw();},true);
+            Label("按 Esc 返回当前页，查看说明不会修改设置。",239,643,610,40,16,Soft,control:true);
+            Key("HelpBack","返回设置",894,643,156,40,delegate{nrHelp=false;Draw();},true);
             return;
         }
-        string hint=tab==PresentationTab?"呈现选项即时保存，仅作用于桌面 DX11。":tab==7?"仅本次运行有效。关闭面板后继续采样，停止监控后清空。":tab==ShortcutTab?"快捷键在本页单独保存，下方按钮管理图形设置。":tab==5?"相机选择立即生效，失效后自动跟随。":tab==0?"锐化、抖动、曝光和缩放即时生效。":draft.Adapter==0?"可先保存调校，启用请到「图像设置」。":
-            liveNr&&draft.Adapter==1?(tab==4?(DX.nrV2?"模型、次数和比例实时预览，处理顺序和重建方法需重启。":"本页参数保存后重启生效。"):"风格、皮肤和光影参数实时预览，重新读取可还原。"):"神经渲染参数需保存后重启 VaM。";
-        Footer(RuntimeText(),hint);
+        string hint=tab==SystemTab?"界面设置自动保存。":tab==PresentationTab?"呈现选项即时保存，仅作用于桌面 DX11。":tab==7?"仅本次运行有效。关闭面板后继续采样，停止监控后清空。":tab==ShortcutTab?"快捷键在本页单独保存，下方按钮管理图形设置。":tab==5?"相机选择立即生效，失效后自动跟随。":tab==0?"锐化、抖动、曝光和缩放即时生效。":draft.Adapter==0?"NR 已关闭，可使用上方开关开启。":
+            draft.Adapter==3?"旧版风格实时预览，应用并保存可保留设置。":liveNr&&draft.Adapter==1?(tab==4?(DX.nrV2?"模型、次数和比例实时预览，处理顺序和重建方法需重启。":"本页参数保存后重启生效。"):"风格、皮肤和光影参数实时预览，重新读取可还原。"):"神经渲染参数需保存后重启 VaM。";
+        Footer(hint);
     }
     void DrawPage(){
         if(nrHelp){DrawNrHelp();return;}
+        if(tab==SystemTab){SystemOptions();return;}
+        if(IsLegacyPage&&tab>=1&&tab<=4){LegacyOptions();return;}
         if(tab==0)ImageOptions();
         if(tab==1)StyleOptions();
         if(tab==2)SkinOptions();
@@ -86,6 +77,13 @@ public sealed partial class FrameWeave{
     void PerfOptions(){
         DrawMonitorControls();
         if(!profiling||monitorView==0){DrawSummary();return;}
+        if(monitorView==3){DrawRecords();return;}
+        Surface("Timings",241,142,808,448);
+        var root=body;
+        body=Box(root,"TimingColumns",221,-29,746,510);body.localScale=new Vector3(1.135f,1.135f,1);
+        try{DrawTimingColumns();}finally{body=root;}
+    }
+    void DrawTimingColumns(){
         presentDetails=monitorView==2;
         Fill(body,"TimeRows",35,179,676,238,Track);
         if(DX.lean&&ready){
@@ -125,7 +123,7 @@ public sealed partial class FrameWeave{
         for(int i=start;i<end;i++)PerfValue(i,"—");
     }
     void RefreshPerf(){
-        if(!profiling||monitorView==0){RefreshSummary();return;}
+        if(!profiling||monitorView==0||monitorView==3){RefreshSummary();return;}
         if(!DX.lean||!ready)return;
         if(!collecting){
             perfLeft.text="";perfRight.text=sampleState;
@@ -217,7 +215,26 @@ public sealed partial class FrameWeave{
         }
         Switch("RCAS",134,rcas.Value,delegate{rcas.Value=!rcas.Value;Persist();});
         Label("强度",36,182,90,34,15,Soft,control:true);
-        Select("Gain",new[]{"10","20","30","40","50","60","70","80","90","100"},power.Value-1,170,182,539,delegate(int i){power.Value=i+1;Persist();},true,2);
+        if(power.Value!=3)ResetKey("Gain",134,182,delegate{power.Value=3;Persist();},true);
+        StepKey("GainMinus",false,170,182,36,delegate{Change(delegate{power.Value--;Persist();});},power.Value>1);
+        var slider=Fill(body,"Gain",214,182,355,34,Card,false);
+        Fill(slider.transform,"Track",7,15,341,5,Line).sprite=Rounded(2);
+        var filled=Fill(slider.transform,"Level",7,15,1,5,Accent);
+        filled.sprite=Rounded(2);
+        var knob=Fill(slider.transform,"Point",0,9,16,16,Accent,false);knob.sprite=Pill();
+        Disc(knob.transform,"Gap",1,1,14,Track);Disc(knob.transform,"Core",2,2,12,Accent);
+        var value=Label("",628,182,81,34,15,Paper,false,true,true);
+        Action refresh=delegate{
+            float x=(power.Value-1)*341f/9;
+            filled.rectTransform.sizeDelta=new Vector2(x,5);
+            knob.rectTransform.anchoredPosition=new Vector2(x-1,-9);
+            value.text=power.Value*10+"%";
+        };
+        refresh();
+        StepKey("GainPlus",true,580,182,36,delegate{Change(delegate{power.Value++;Persist();});},power.Value<10);
+        var drag=slider.gameObject.AddComponent<WeaveSlider>();
+        drag.updateValue=delegate(float t){power.Value=1+Mathf.RoundToInt(9*t);refresh();};
+        drag.finish=delegate{Change(Persist);};
         Label("采样抖动",36,233,96,34,15,Soft,control:true);
         Select("Jitter",new[]{"关","开"},jitter.Value?1:0,170,233,98,delegate(int i){jitter.Value=i==1;Persist();},true,1);
         Label("自动曝光",283,233,68,34,15,Soft,control:true);
@@ -230,51 +247,133 @@ public sealed partial class FrameWeave{
         Label("DLSS 5 神经渲染",36,300,270,35,17,Paper,true,control:true);
         Label(liveNr&&draft.Adapter!=2?"NVIDIA 开关实时生效":"第三方适配    /    需重启",406,300,303,35,14,Soft,control:true).alignment=TextAnchor.MiddleRight;
         Label("适配器",36,350,96,34,15,Soft,control:true);
-        Select("Adapter",new[]{"关闭","NVIDIA · 实验性","AMD · 实验性"},draft.Adapter,170,350,539,delegate(int i){draft.Adapter=i;});
-        Label(draft.Adapter==2?"Radeon 未实测。仅映射基础风格、整体强度、局部结构与颜色混合。":
+        Select("Adapter",new[]{"关闭","NVIDIA · 实验","AMD · 实验","旧版 NR"},draft.Adapter,170,350,539,delegate(int i){ChooseAdapter(i);});
+        Label(draft.Adapter==3?"VamDlssNr 1.0.3  ·  可独立运行。在「性能与模型」选择超分前或超分后。":
+            draft.Adapter==2?"Radeon 未实测。仅映射基础风格、整体强度、局部结构与颜色混合。":
             Independent&&(!srOn.Value||NativeDetail)?"可在原生画面上单独运行 NVIDIA 神经渲染。建议采用 40% 或 50% 单次处理。":"建议超分后 40% 或 50% 单次处理。超分前曾出现设备丢失。",36,397,670,40,14,Accent);
-        Key("GoStyle","调整风格",36,448,202,38,delegate{Change(delegate{tab=1;});});
+        Key("GoStyle","调整风格",36,448,202,38,delegate{Navigate(1);});
         Label("›",207,448,24,38,21,Soft,false,true,true);
-        Label("风格预设不会自动开启神经渲染或改动锐化。",263,448,441,38,14,Soft,control:true);
+        Label(IsLegacyPage?"旧版和新版参数分别保存，切换后不会相互覆盖。":"风格预设不会自动开启神经渲染或改动锐化。",263,448,441,38,14,Soft,control:true);
+    }
+    static readonly string[] regionNames={"场景","头部与头发","躯干","四肢","私密部位","服装"};
+    int regionIndex=1;
+    int Region {get{return regionIndex;}}
+    string NrTiming(string id){
+        if(draft.Adapter==0)return "";
+        if(draft.Adapter==2||!liveNr)return RestartText;
+        if(!IsLegacyPage&&(id=="RunBeforeSR"||id=="Transfer"||!DX.nrV2&&(id=="Preset"||id=="WorkingScale"||id=="Passes")))return RestartText;
+        return LiveText;
+    }
+    void NrCaption(string id,string title,int x,int y,bool enabled=true){
+        Label(title,x,y,125,34,15,enabled?Paper:Dim,control:true);
+        if(enabled)Timing(NrTiming(id),x+title.Length*15+9,y+7);
+    }
+    void NrLine(string id,int cy,string[] labels,int first=0){
+        var f=N.Find(id);
+        NrCaption(id,f.Title,261,cy-17);
+        if(id=="RunBeforeSR"||id=="NRBeforeDLSS")OrderPicker(627,cy-19,361);
+        else Strip(id,labels,N[id]-first,627,cy-19,361,delegate(int i){N[id]=i+first;});
+        if(N[id]!=f.Default)ResetKey(id,1000,cy-17,delegate{N[id]=f.Default;},true);
+    }
+    void RegionToggle(int x,int center){
+        Switch("ControlMask",center-18,N["ControlMask"]==1,delegate{N["ControlMask"]=1-N["ControlMask"];},x+43);
+    }
+    void LegacyRegions(){
+        bool enabled=N["ControlMask"]==1;
+        Surface("RegionTop",241,194,808,115);
+        Label("分区控制",261,206,68,34,15,Paper,control:true);RegionToggle(330,223);
+        Label("各分区系数与全局值相乘",695,206,334,34,13,Dim).alignment=TextAnchor.MiddleRight;
+        Rule(261,251,768);
+        TuneBar("Softness",261,263,426,458,897,90,enabled);
+        Surface("Regions",241,321,184,279);
+        Surface("Zone",439,321,610,279);
+        for(int i=0;i<6;i++){
+            int k=(i+1)%6,y=331+i*44;
+            var row=ButtonBase("Region"+k,251,y,164,39,delegate{regionIndex=k;Draw();},false,true,true);
+            row.color=ColorOf(k==Region?Tint:Card);
+            Label(regionNames[k],263,y,124,39,14,k==Region?Accent:Soft,control:true);
+            Glyph(9,388,y+12,15,k==Region?Accent:Soft);
+        }
+        Label(regionNames[Region],459,332,178,36,17,Paper,true,control:true);
+        Badge("",931,337,98);mixReadout=Label("",931,337,98,26,13,Accent,false,true,true);UpdateMix();
+        Rule(459,378,570);
+        for(int i=0;i<3;i++){
+            int y=390+56*i;
+            if(i>0)Rule(459,y-11,570);
+            TuneBar(Routes.Regions[Region]+Routes.Channels[i],459,y,607,298,912,83,enabled,new[]{"强度","色调","结构"}[i]);
+        }
+    }
+    void LegacyOptions(){
+        if(tab==2||tab==3){LegacyRegions();return;}
+        Surface("Legacy",241,194,808,tab==4?238:300);
+        if(tab==4){
+            Label("模型来源",261,205,180,38,15,Paper);
+            Label("VamDlssNr 1.0.3   ·   nvngx_dlssnr.dll",630,205,356,38,15,Soft).alignment=TextAnchor.MiddleRight;
+            Rule(261,253,768);
+            NrLine("NRBeforeDLSS",283,null);
+            Rule(261,313,768);
+            NrLine("Passes",343,passes,1);
+            Rule(261,373,768);
+            Label("计算尺寸",261,385,156,35,15,Paper);
+            Label(!srOn.Value||NativeDetail?"当前按原生分辨率处理。":N["NRBeforeDLSS"]!=0?"内部渲染尺寸    ·    旧版 NR → 超分 → 锐化":"输出尺寸    ·    超分 → 旧版 NR → 锐化",447,385,540,35,14,Soft).alignment=TextAnchor.MiddleRight;
+            Key("LegacyStyle","调整旧版风格",241,458,166,39,delegate{Navigate(1);});
+            Label("每次处理有独立的历史帧和显存开销，建议先试 1 次。",428,458,607,39,14,Soft);
+            return;
+        }
+        for(int i=0;i<4;i++)Rule(261,254+i*60,768);
+        NrLine("Style",224,looks);
+        TuneBar("Intensity",261,267,426,458,897,90);
+        TuneBar("LocalTone",261,327,426,458,897,90);
+        TuneBar("LocalStructure",261,387,426,458,897,90);
+        NrLine("Passes",464,passes,1);
+        Surface("LegacyActions",241,506,808,66);
+        Label("VamDlssNr 1.0.3   ·   旧版神经渲染",261,520,355,38,14,Soft);
+        Key("LegacyDefault","出厂设置",712,520,132,38,delegate{Change(delegate{draft.Legacy=Routes.LegacyDefaults();});});
+        Key("LegacyConfig","读取旧版配置",854,520,175,38,delegate{Change(delegate{
+            var file=System.IO.Path.Combine(BepInEx.Paths.ConfigPath,"uncleburrito.vamdlssnr.cfg");
+            if(!System.IO.File.Exists(file))throw new System.IO.IOException("未找到旧版配置文件");
+            draft.Legacy=Routes.ImportLegacy(new Ini(System.IO.File.ReadAllText(file)));
+            notice="已读取旧版风格、处理顺序、次数和全部分区参数";
+        });});
+    }
+    void TuneBar(string id,int x,int y,int start,int width,int number,int fieldWidth,bool enabled=true,string label=null,bool slim=false){
+        var f=N.Find(id);int lower=Math.Max(0,f.Min);
+        NrCaption(id,label??f.Title,x,y,enabled);
+        if(enabled&&N[id]!=f.Default)ResetKey(id,number+fieldWidth+5,y,delegate{N[id]=f.Default;},true);
+        var val=Numeric(id,number,y,fieldWidth,enabled);
+        var hit=Fill(body,id,start-7,y+(slim?31:1),width+14,32,Card,false);
+        hit.color=Color.clear;
+        var track=Fill(hit.transform,"Track",7,14,width,5,Line);
+        track.sprite=Rounded(2);track.raycastTarget=false;
+        var fill=Fill(hit.transform,"Value",7,14,1,5,enabled?Accent:Dim);
+        fill.sprite=Rounded(2);fill.raycastTarget=false;
+        var knob=Fill(hit.transform,"Handle",0,8,16,16,enabled?Accent:Dim,false);
+        knob.sprite=Pill();knob.raycastTarget=false;
+        Disc(knob.transform,"Gap",1,1,14,Track);
+        Disc(knob.transform,"Point",2,2,12,enabled?Accent:Dim);
+        Action refresh=delegate{
+            float v=width*(float)Mathf.Max(N[id]-lower,0)/(f.Max-lower);
+            fill.rectTransform.sizeDelta=new Vector2(v,5);
+            knob.rectTransform.anchoredPosition=new Vector2(v-1,-8);
+            val.text=ValueText(id);UpdateMix();
+            if(id=="WorkingScale")UpdateWorkSize();
+        };
+        refresh();
+        if(!enabled)return;
+        var s=hit.gameObject.AddComponent<WeaveSlider>();
+        s.updateValue=delegate(float t){N[id]=lower+Mathf.RoundToInt(t*(f.Max-lower));refresh();if(id!="WorkingScale")PreviewNr();};
+        s.finish=delegate{Change(delegate{});};
     }
     void Row(string id,int y,string[] labels,int first=0){
-        var f=Array.Find(Neural.Fields,delegate(Neural.Spec s){return s.Id==id;});
+        var f=N.Find(id);
         Label(f.Title,36,y,96,34,15,Paper,control:true);
         Select(id,labels,N[id]-first,170,y,539,delegate(int i){N[id]=first+i;if(id=="SkinProtection"&&i==0)N["ShowSkinMask"]=0;},true,f.Default-first);
     }
     void Bar(string id,int y,bool enabled=true){
-        var f=Array.Find(Neural.Fields,delegate(Neural.Spec s){return s.Id==id;});
-        int lower=Math.Max(0,f.Min);
-        Label(f.Title,36,y,96,34,15,enabled?Paper:Dim,control:true);
-        ResetKey(id,134,y,delegate{N[id]=f.Default;},enabled);
-        StepKey(id+"Less",false,170,y,34,delegate{Change(delegate{N[id]=Math.Max(f.Min,N[id]-1);});},enabled);
-        var hit=Fill(body,id,212,y,385,34,Card,false);
-        Fill(hit.transform,"Track",7,14,371,6,Track,false).raycastTarget=false;
-        var fill=Fill(hit.transform,"Amount",7,14,1,6,enabled?Accent:Dim,false);
-        var knob=Fill(hit.transform,"Handle",0,6,14,22,enabled?Paper:Dim);
-        fill.raycastTarget=knob.raycastTarget=false;
-        var value=Label("",645,y,64,34,15,enabled?Accent:Dim,true,literal:true,control:true);
-        value.alignment=TextAnchor.MiddleRight;
-        Action refresh=delegate{
-            float x=371f*Mathf.Max(N[id]-lower,0)/(f.Max-lower);
-            fill.rectTransform.sizeDelta=new Vector2(x,6);
-            knob.rectTransform.anchoredPosition=new Vector2(x,-6);
-            value.text=N[id]<0?"跟随":N[id]+"%";
-        };
-        refresh();
-        StepKey(id+"More",true,605,y,34,delegate{Change(delegate{N[id]=Math.Min(f.Max,N[id]+1);});},enabled);
-        if(enabled){
-            var slider=hit.gameObject.AddComponent<WeaveSlider>();
-            slider.updateValue=delegate(float t){N[id]=lower+Mathf.RoundToInt(t*(f.Max-lower));refresh();if(id!="WorkingScale")PreviewNr();};
-            slider.finish=delegate{Change(delegate{});};
-        }
+        TuneBar(id,36,y,192,394,598,78,enabled);
     }
     void StyleOptions(){
-        string[] pages={"风格调节","我的预设","画面对比"};
-        for(int i=0;i<3;i++){
-            int k=i;
-            Key("NrPage"+k,pages[i],36+i*227,132,219,32,delegate{LeaveNrPage();nrPage=k;Draw();},nrPage==i);
-        }
+        Label(nrPage==1?"自定义预设":nrPage==2?"原图与渲染对比":"风格调节",36,132,630,34,16,Paper,true);
         if(nrPage==1){DrawSlots();return;}
         if(nrPage==2){DrawCompare();return;}
         int look=N.Look();
@@ -284,7 +383,7 @@ public sealed partial class FrameWeave{
             Key("Look"+i,styles[i],170+100*i,179,94,34,delegate{Change(delegate{N.Apply(k);});},look==i);
         }
         Key("DefaultLook","重置全部 NR",576,179,133,34,delegate{Change(delegate{draft.Nr=new Neural();notice="已重置全部神经渲染参数";});});
-        Label(look<0?"自定义    拖动滑块，或用 + / − 微调 1%。皮肤结构可复位为跟随局部结构。":tips[look],36,216,671,32,14,Accent);
+        Label(look<0?"自定义    拖动滑块，或点击数值输入。皮肤结构可复位为跟随局部结构。":tips[look],36,216,671,32,14,Accent);
         Row("Style",254,new[]{"标准","自然","电影"});
         Bar("Intensity",299);Bar("LocalTone",342);Bar("LocalStructure",385);Bar("SkinStructure",428);
         Label("整体强度控制模型编辑幅度。「光影与色彩」可以单独调整最终混合量。",36,464,670,36,14,Soft);
@@ -304,19 +403,28 @@ public sealed partial class FrameWeave{
         Row("HaloRadius",406,new[]{"1 像素","2 像素","3 像素","4 像素"},1);
         Label("颜色混合降为 0 可保留原色。边缘抑制过高可能削弱真实阴影。",36,454,673,40,14,Soft);
     }
+    Text workSize;
+    void UpdateWorkSize(){
+        if(!workSize)return;
+        int q=N["RunBeforeSR"]==1&&srOn.Value?Quality:-1;
+        float fraction=N["WorkingScale"]*.01f;
+        workSize.text=Mathf.RoundToInt(WeaveCamera.RenderSize(Screen.width,q)*fraction)+" × "+Mathf.RoundToInt(WeaveCamera.RenderSize(Screen.height,q)*fraction);
+    }
     void WorkOptions(){
-        Row("Preset",137,modelNames,25);
-        Row("RunBeforeSR",189,new[]{"超分后","超分前"});
-        Row("Passes",241,new[]{"1 次","2 次","3 次"},1);
-        Bar("WorkingScale",293);
-        Label("重建方法",36,345,96,34,15,Paper,control:true);
+        Surface("Work",241,194,808,298);
+        for(int j=0;j<4;j++)Rule(261,255+j*60,768);
+        NrLine("Preset",225,modelNames,25);NrLine("RunBeforeSR",285,null);NrLine("Passes",345,passes,1);
+        TuneBar("WorkingScale",261,386,426,458,897,90);
+        NrCaption("Transfer","重建方法",261,444);
         int[] codes={0,1,3,5};
-        Select("Transfer",new[]{"经典","残差匹配","光照与颜色","边缘感知"},Array.IndexOf(codes,N["Transfer"]),170,345,539,delegate(int i){N["Transfer"]=codes[i];},true,1);
-        Label("快速设置",36,399,96,34,15,Paper,control:true);
-        Key("Fast","流畅  40%",170,399,159,34,delegate{WorkPreset(40);});
-        Key("Balanced","均衡  50%",338,399,159,34,delegate{WorkPreset(50);});
-        Label("超分后处理  /  1 次",511,399,197,34,14,Accent,false,true);
-        Label(N["RunBeforeSR"]==1?"警告  超分前处理曾出现显卡设备丢失，建议使用超分后处理。":"重建用于低于 100% 的比例。以上参数适用于 NVIDIA 第三方模型。",36,442,677,42,14,N["RunBeforeSR"]==1?Accent:Soft);
+        Strip("Transfer",new[]{"经典","残差匹配","光照与颜色","边缘感知"},Array.IndexOf(codes,N["Transfer"]),627,441,361,delegate(int i){N["Transfer"]=codes[i];});
+        if(N["Transfer"]!=1)ResetKey("Transfer",1000,444,delegate{N["Transfer"]=1;},true);
+        Surface("WorkSize",241,504,808,66);
+        Label("预计工作尺寸   ·   宽高按计算比例缩放",260,512,452,24,13,Dim);
+        workSize=Label("",260,535,415,26,16,Paper,true,literal:true);UpdateWorkSize();
+        Key("Fast","流畅 40%",835,518,92,38,delegate{WorkPreset(40);},false,true,14);
+        Key("Balanced","均衡 50%",937,518,92,38,delegate{WorkPreset(50);},false,true,14);
+        if(N["RunBeforeSR"]==1)Label("超分前处理曾出现设备丢失，建议优先使用超分后处理。",241,580,776,42,14,Accent);
     }
     void WorkPreset(int percent){
         Change(delegate{N["RunBeforeSR"]=0;N["Passes"]=1;N["WorkingScale"]=percent;});

@@ -124,7 +124,7 @@ public sealed partial class FrameWeave {
     }
     void RefreshNrInfo(){
         if(!nrInfo)return;
-        if(!CanCompare){nrInfo.text=DX.nrCompare==IntPtr.Zero?"需使用配套新版后端和桌面 DX11":"请先到「图像设置」开启 NVIDIA 神经渲染";return;}
+        if(!CanCompare){nrInfo.text=DX.nrCompare==IntPtr.Zero?"需使用配套新版后端和桌面 DX11":"请在上方开启 NVIDIA 神经渲染";return;}
         int dims=DX.nrSize==null||DX.nrStatus(0)<=0?0:DX.nrSize(0);
         var n=session.Nr;
         nrInfo.text=(dims==0?"请求   ":"当前   ")+modelNames[n["Preset"]-25]+"   ·   "+n["Passes"]+" 次   ·   计算 "+n["WorkingScale"]+"%   ·   强度 "+n["Intensity"]+"%\nNR 工作尺寸   "+

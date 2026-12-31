@@ -1,4 +1,4 @@
-## 帧织 FrameWeave v0.2.2 测试版
+## FrameWeave v0.2.2 测试版
 
 适用于 VaM 1.22 桌面版、Windows x64、BepInEx 5。下载下方 **FrameWeave-0.2.2-beta-Win64.zip** 并完整解压，阅读“使用教程.html”后运行 Setup.exe。安装器未签名，请先核对同名 SHA-256 文件。
 

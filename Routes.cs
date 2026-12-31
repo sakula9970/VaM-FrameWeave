@@ -35,7 +35,7 @@ public sealed class Routes
     }
     bool bridgeInput;
     public bool NeedsNativeInput(bool srEnabled,bool nativeDetail,bool fgTransition){
-        return (!srEnabled||nativeDetail)&&(EnableFg||Adapter==1||fgTransition);
+        return (!srEnabled||nativeDetail)&&(EnableFg||Adapter==1||Adapter==3||fgTransition);
     }
     public void SetLiveNr(int adapter,Neural values){
         Adapter=adapter;Nr=values;
@@ -67,7 +67,41 @@ public sealed class Routes
     public bool AutoSr,AutoFg,EnableFg;
     public int Rate=2,Adapter;
     public Neural Nr=new Neural();
-    public Routes Copy() {var copy=(Routes)MemberwiseClone();copy.Nr=Nr.Copy();return copy;}
+    // Region order is part of the 1.0.3 mask renderer ABI.
+    internal static readonly string[] Regions={"Scene","Head","Torso","Limbs","Genitals","Clothing"};
+    internal static readonly string[] Channels={"Intensity","Tone","Structure"};
+    static readonly Neural.Spec[] legacyFields=LegacySchema();
+    static Neural.Spec[] LegacySchema(){
+        var fields=new System.Collections.Generic.List<Neural.Spec>{
+            new Neural.Spec("Style","基础风格",0,0,2,false),
+            new Neural.Spec("Intensity","画面混合",100),
+            new Neural.Spec("LocalTone","局部色调",100,0,200),
+            new Neural.Spec("LocalStructure","局部结构",100,0,200),
+            new Neural.Spec("Passes","处理次数",1,1,3,false),
+            new Neural.Spec("NRBeforeDLSS","处理顺序",1,0,1,false),
+            new Neural.Spec("ControlMask","分区控制",0,0,1,false),
+            new Neural.Spec("Softness","边缘柔化",12,0,64,false)
+        };
+        foreach(string region in Regions){
+            fields.Add(new Neural.Spec(region+"Intensity","强度乘数",100));
+            fields.Add(new Neural.Spec(region+"Tone","色调乘数",100,0,200));
+            fields.Add(new Neural.Spec(region+"Structure","结构乘数",100,0,200));
+        }
+        return fields.ToArray();
+    }
+    public static Neural LegacyDefaults(){return new Neural(legacyFields);}
+    public static Neural ImportLegacy(Ini cfg){
+        var n=LegacyDefaults();
+        foreach(var spec in legacyFields){
+            string key=spec.Id;
+            string section=key.StartsWith("Local",StringComparison.Ordinal)?"Strength":
+                key=="Intensity"||key=="Passes"||key=="Style"||key=="NRBeforeDLSS"?"General":"Mask";
+            n[key]=spec.Decode(cfg.Optional(section,key));
+        }
+        return n;
+    }
+    public Neural Legacy=LegacyDefaults();
+    public Routes Copy() {var copy=(Routes)MemberwiseClone();copy.Nr=Nr.Copy();copy.Legacy=Legacy.Copy();return copy;}
     public bool CanChangeModel(Routes next){
         return Sr==0 && next.Sr==0 && !StartupOverride && Int8==0 && next.Int8==0;
     }
@@ -88,7 +122,7 @@ public sealed class Routes
         if(Adapter!=next.Adapter||!Nr.Same(next.Nr))items.Add("神经渲染");
         return String.Join("、",items.ToArray());
     }
-    public bool Same(Routes b) {return Sr==b.Sr && Fsr4==b.Fsr4 && Fg==b.Fg && Model==b.Model && Preset==b.Preset && Int8==b.Int8 && AutoSr==b.AutoSr && AutoFg==b.AutoFg && EnableFg==b.EnableFg && Rate==b.Rate && Adapter==b.Adapter && Nr.Same(b.Nr);}
+    public bool Same(Routes b) {return Sr==b.Sr && Fsr4==b.Fsr4 && Fg==b.Fg && Model==b.Model && Preset==b.Preset && Int8==b.Int8 && AutoSr==b.AutoSr && AutoFg==b.AutoFg && EnableFg==b.EnableFg && Rate==b.Rate && Adapter==b.Adapter && Nr.Same(b.Nr) && Legacy.Same(b.Legacy);}
     public static bool SupportsInt8(int vendor,string name) {
         return vendor==0x10de && Regex.IsMatch(name??"", @"\bGeForce\s+RTX\s+(20|30)\d\d\b", RegexOptions.IgnoreCase);
     }
@@ -106,8 +140,8 @@ public sealed class Routes
         if(i>0) Model=i<3 ? 0 : i<5 ? 3 : 2;
     }
     public void Validate(bool supported) {
-        Nr.Validate();
-        if(Rate<2||Rate>4||Adapter<0||Adapter>2)
+        Nr.Validate();Legacy.Validate();
+        if(Rate<2||Rate>4||Adapter<0||Adapter>3)
             throw new InvalidDataException("无效的倍率或神经渲染配置");
         if(Sr<0||Sr>2||Fg<0||Fg>2||Preset<0||Preset>2||Model<0||Model>3||Int8<0||Int8>6)
             throw new InvalidDataException("未知的引擎或预设");
@@ -137,6 +171,11 @@ public sealed class Routes
         r.Rate=1+int.Parse(o.Get("DLSSG","InterpolationCount"));
         r.Adapter=int.Parse(o.Get("FrameWeave","Adapter"));
         r.Nr.Read(o);
+        foreach(var field in legacyFields){
+            string keyName=field.Id;
+            string v=o.Optional("FrameWeave","Legacy"+keyName);
+            if(v!=null)r.Legacy[keyName]=int.Parse(v,System.Globalization.CultureInfo.InvariantCulture);
+        }
         bool useOverride=Boolean.Parse(o.Get("DLSS","RenderPresetOverride"));
         string all=o.Get("DLSS","RenderPresetForAll");
         bool fixedPreset=useOverride&&!all.Equals("auto",StringComparison.OrdinalIgnoreCase);
@@ -162,6 +201,8 @@ public sealed class Routes
         o.Set("FrameWeave","Adapter",Adapter.ToString());
         o.Set("DlssNr","Enabled",Adapter==1?"true":"false");
         Nr.Write(o);
+        if(Adapter==3||!Legacy.Same(LegacyDefaults())||o.Optional("FrameWeave","LegacyStyle")!=null)
+            foreach(var field in legacyFields)o.Put("FrameWeave","Legacy"+field.Id,Legacy[field.Id].ToString(System.Globalization.CultureInfo.InvariantCulture));
         o.Set("FrameGen","Enabled",EnableFg?"true":"false");
         o.Set("FrameGen","FGInput",EnableFg?"upscaler":"nofg");
         o.Set("FrameGen","FGOutput",EnableFg?new string[]{"dlssg","fsrfg","xefg"}[Fg]:"nofg");
