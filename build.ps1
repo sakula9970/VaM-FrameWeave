@@ -67,7 +67,7 @@ if(!(Select-String -LiteralPath "$PSScriptRoot\DisplayTrace.cs" -SimpleMatch "Tr
 }
 Push-Location $PSScriptRoot
 try {
-    & $compiler /nologo /target:library /noconfig /nostdlib /optimize+ /codepage:65001 @refs "/out:$out\FrameWeave.dll" Plugin.cs Shortcuts.cs Panel.cs Dashboard.cs Advanced.cs NrPanel.cs NrHelp.cs LegacyFiles.cs LegacyNr.cs Render.cs Routes.cs Neural.cs Amd.cs RuntimeState.cs Presentation.cs Monitor.cs FrameStats.cs DisplayTrace.cs PacingPlan.cs FramePacing.cs
+    & $compiler /nologo /target:library /noconfig /nostdlib /optimize+ /codepage:65001 @refs "/out:$out\FrameWeave.dll" Plugin.cs Shortcuts.cs Panel.cs Dashboard.cs Advanced.cs NrPanel.cs NrHelp.cs LegacyFiles.cs LegacyNr.cs LegacyVr.cs Render.cs Routes.cs Neural.cs Amd.cs RuntimeState.cs Presentation.cs Monitor.cs FrameStats.cs DisplayTrace.cs PacingPlan.cs FramePacing.cs
     if($LASTEXITCODE){throw 'C# compilation failed'}
     & $Zig c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -o "$out\WeaveDX.dll" native.cpp -ld3d11
     if($LASTEXITCODE){throw 'C++ compilation failed'}

@@ -17,7 +17,11 @@ Unity Native Plugin API 的 IUnityGraphics.h、IUnityInterface.h 和 UnityGraphi
 
 [BepInEx](https://github.com/BepInEx/BepInEx) 和 VaM 的程序集由使用者自行提供。仓库不包含游戏程序、模型权重、授权信息或第三方运行库。各厂商商标归其权利人所有。
 
-0.3.2 预览版安装器内置基于 OptiScaler NR v0.10.3.3 源码编译的修改版游戏后端 winmm.dll。上游采用 GPL v3。修改包括启动保护、Win10 兼容、Streamline 初始化保护、DLSS-G 和 XeSS 实时倍率、暂停后回收共享输入、原生分辨率输入、NR 实时控制、画面对比和工作尺寸查询、UI 分离与 ReShade 兼容处理。详见 [修改与构建说明](backend/README.md)。上游原始压缩包继续提供配套运行库。
+0.3.3 预览版安装器内置基于 OptiScaler NR v0.10.3.3 源码编译的修改版游戏后端 winmm.dll。上游采用 GPL v3。修改包括启动保护、Win10 兼容、Streamline 初始化保护、DLSS-G 和 XeSS 实时倍率、暂停后回收共享输入、原生分辨率输入、NR 实时控制、画面对比和工作尺寸查询、UI 分离与 ReShade 兼容处理。详见 [修改与构建说明](backend/README.md)。上游原始压缩包继续提供配套运行库。
+
+## 可选的 OpenXR 转接
+
+`openxr/build.ps1` 单独准备 [OpenComposite 1.0.1539](https://gitlab.com/znixian/OpenOVR/-/tree/a27e7e6a64bdcd1eff6b7fba1ea2ea34bcf1273d) 的原版 x64 构建及上游许可文件。OpenComposite 采用 GPL-3.0-or-later。FrameWeave 的显式层使用 [Khronos OpenXR SDK 1.1.67](https://github.com/KhronosGroup/OpenXR-SDK/tree/release-1.1.67) 头文件（Apache-2.0 或 MIT）。下载及校验在独立构建步骤中完成。主安装器不含此组件。独立 OpenXR 选装包在 Source/ThirdParty 中附有 OpenComposite 对应版本源码、固定版本的子模块源码和 Khronos 头文件，许可证随包提供。
 
 ## 可选的 VamDlssNr 兼容组件
 

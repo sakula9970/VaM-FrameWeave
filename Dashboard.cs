@@ -173,7 +173,7 @@ public sealed partial class FrameWeave {
         ShowOriginal(false);
         if(sheet==null||sheet.parent!=canvas)sheet=Fill(canvas,"FrameWeave",0,0,W,H,Ink).rectTransform;
         if(body!=null){body.gameObject.SetActive(false);Destroy(body.gameObject);}
-        uiLabel=runtimeLabel=metrics=apiLabel=mixReadout=workSize=paceLabel=null;
+        vrInfo=uiLabel=runtimeLabel=metrics=apiLabel=mixReadout=workSize=paceLabel=null;
         Array.Clear(tinyCharts,0,3);
         homeFps=homeFpsNote=homeLow=homeLoad=homeState=homeUnit=null;
         slideThumb=null;fade=null;
@@ -313,6 +313,7 @@ public sealed partial class FrameWeave {
         Label("基准 1080 × 720，窗口不足时自动缩小。拖动顶部标题可改变位置。",36,301,673,36,15,Soft);
         Label("按 "+hotkey.Value+" 收起或打开面板。本次运行会保留上次浏览的页面。",36,362,673,44,15,Paper);
         Key("Home","返回控制中心",36,431,200,40,delegate{Navigate(HomeTab);},true);
+        VrRow(266,431,443);
     }
 
     // Popovers are built on the root panel so that their dismissal target covers the entire panel.

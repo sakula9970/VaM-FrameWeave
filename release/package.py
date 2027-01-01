@@ -6,7 +6,7 @@ local=Path(sys.argv[3]) if len(sys.argv)==4 else None
 if len(sys.argv)>4:raise ValueError('Expected backend, PresentMon and optional private source directory')
 if local:out=out/'local-only'
 out.mkdir(parents=True,exist_ok=True)
-name='FrameWeave-0.3.2-preview-Win64'
+name='FrameWeave-0.3.3-preview-Win64'
 if local:name=name.replace('-Win64','-LocalOnly-NR103-Win64')
 def hash256(b):return hashlib.sha256(b).hexdigest()
 src=(here/'Setup.cs').read_text(encoding='utf8')
@@ -24,8 +24,8 @@ for image in images:
 if re.search(r'<img\b[^>]*src="(?!data:image/png;base64,)', guide):
     raise RuntimeError('Missing inline illustration in offline guide')
 for title in ('使用教程','Guide-zh-CN'):
-    (out/f'FrameWeave-0.3.2-preview-{title}.html').write_bytes(guide.encode('utf8'))
-start="""FrameWeave v0.3.2 预览版 · Windows 64 位
+    (out/f'FrameWeave-0.3.3-preview-{title}.html').write_bytes(guide.encode('utf8'))
+start="""FrameWeave v0.3.3 预览版 · Windows 64 位
 请先解压整个文件夹，打开“使用教程.html”查看图文教程和第三方组件说明。
 
 1. 先安装 BepInEx 5 x64，确认 VaM 1.22 能以桌面模式启动，再退出游戏。
@@ -61,10 +61,15 @@ if local:
     start=(guide_dir/'Start.txt').read_text(encoding='utf8')
 start+="\nXeSS 增强帧生成（实验）\n新版 Setup.exe 默认安装 dlssg-to-xefg Build 37，保留已有帧生成引擎。已有完整安装可运行新版安装器选 6，沿用原依赖包。旧安装器的在线更新不会补装此组件。\n选择 F10 → 帧生成 → XeSS → XeSS 后端 → 增强 · 实验，打开帧生成，点击“应用并保存”并重启 VaM。回到“原版”或切换其他引擎也要重启。\n启动时已加载 XeSS 帧生成，原版和增强版都可以用总开关暂停或恢复。选择倍率后点“应用并保存”，让 VaM 保持前台，等面板确认输出。原版按运行库上限开放档位，增强版最高可选 6×。在关闭状态退出游戏，下次再开启仍需重启。\n增强版支持在固定倍率和自动倍率之间切换。自动模式按基础帧率在 2× 到 4× 之间调节，目标可选 90、120、144、165 或 240 FPS。目标值不限制帧率，也不保证达到。\n桌面 DX11 使用 DX12 桥接。增强模式会停用 SM86 和 DLSS INT8。AMD、Intel 显卡尚待实机验证。\n"
 start+="\n限制帧率与恢复原生直出\n桌面 DX11 下，按 F10 → 帧生成，选择「目标输出帧率」，再打开「动态基础帧限制」。默认关闭。固定倍率确认后，目标 120 FPS 配合 3× 插帧会把游戏基础帧上限设为 40 FPS。垂直同步或 XeSS 自动倍率开启时暂停限帧。\n想恢复原生直出，关闭超分、帧生成、NR，再关闭 RCAS 或「超分关闭时也锐化」。等暂停确认后，在「桌面输出相机」页查看「原生直出 · 未采集画面」。暂停插帧会保留呈现链。要对照未加载插帧的性能，请关闭插帧、保存并重启 VaM。\n"
+vr_guide=(here.parent/'docs/legacy-vr.md').read_text(encoding='utf8')
+if local:
+    vr_guide=vr_guide.replace('缺少组件时退出 VaM，用安装器选 10 导入自己的文件。','内置版已提供组件，缺少时退出 VaM，用本版安装器选 10 补齐。')
+    vr_guide=re.sub(r'\[OpenXR 选装包\]\([^)]+\)', 'OpenXR 选装包（见本包的「选装」目录）',vr_guide)
+start+="\n旧版 NR 双眼模式（实验）\n"+('内置版已包含旧版组件。' if local else '先用安装器选 10 导入自己的 VamDlssNr 1.0.3。')+'DX11、RTX 30 / 40 / 50、单通道双宽画面。按 F10 → 系统设置 → 界面，打开「旧版 NR · VR（实验）」。开关单独保存，默认关闭。先试标准风格、处理 1 次。进入 VR 后按 Ctrl + F9 切换，观察左右眼计数是否都在增加。'+"\n"+('OpenXR 选装包在本包「选装」目录。' if local else 'OpenXR 选装包请从同版 GitHub 发布页单独下载。')+'原 OpenVR 入口可以直接用。只有需要 OpenXR 时，才要先启用头显的 64 位 OpenXR 运行时，再把选装包中「复制到VaM目录」里的两个项目放到 VaM.exe 旁。双击 VaM (FrameWeave OpenXR).exe 启动。\nVR 会暂停桌面超分、帧生成和锐化。已通过模拟运行时验证，实体头显、手柄操作和延迟待测。详见「VR与OpenXR指南.txt」。'+"\n"
 files={'先读我.txt':start.replace('\n','\r\n').encode('utf-8-sig'),'使用教程.html':guide.encode(),'Setup.exe':setup.read_bytes()}
 if local:
-    (out/'FrameWeave-0.3.2-preview-内置版安装教程.html').write_bytes(files['使用教程.html'])
-    (out/'FrameWeave-0.3.2-preview-内置版快速入门.txt').write_bytes(files['先读我.txt'])
+    (out/'FrameWeave-0.3.3-preview-内置版安装教程.html').write_bytes(files['使用教程.html'])
+    (out/'FrameWeave-0.3.3-preview-内置版快速入门.txt').write_bytes(files['先读我.txt'])
     pins=(here.parent/'LegacyFiles.cs').read_text(encoding='utf8')
     for i,(key,file) in enumerate([('Bundle','vamdlssnr'),('Tracker','VamDlssNrPlugin.dll'),('Model','ngx/nvngx_dlssnr.dll'),('Engine','nvngx.dll/VamDlssNr.dll')]):
         data=(local/file).read_bytes()
@@ -97,13 +102,19 @@ if local:
 
 """+nr_guide[end:]
 nr_txt=re.sub(r'^#{1,2} ','',nr_guide.replace('**',''),flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
+files['VR与OpenXR指南.txt']=re.sub(r'^#{1,3} ','',vr_guide.replace(chr(96),''),flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
+if local:
+    optional=out.parent/'FrameWeave-0.3.3-preview-OpenXR-Win64.zip'
+    if hash256(optional.read_bytes())!=optional.with_suffix('.zip.sha256').read_text().split()[0]:
+        raise RuntimeError('Invalid OpenXR add-on checksum')
+    files['选装/'+optional.name]=optional.read_bytes()
 files['DLSS-NR设置指南.txt']=nr_txt
 (out/'DLSS-NR设置指南.txt').write_bytes(nr_txt)
 monitor=(here.parent/'docs/performance-monitor.md').read_text(encoding='utf8')
 files['性能监控指南.txt']=re.sub(r'^#{1,2} ','',monitor,flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
 for pattern in ('release/LegacyImport.cs','release/test_legacy_import.py','docs/release-v0.3.0-preview.md','docs/performance-monitor.md','docs/presentation.md','tests/MonitorTests.cs','tests/PacingTests.cs','release/PresentMon-LICENSE.txt','backend/*.h','backend/*.py','backend/*.cpp','backend/*.md','*.cs','*.h','native.cpp',
                 'LICENSE','THIRD_PARTY.md','README.md','GLOSSARY.md','docs/roadmap.md','docs/adr/*.md','docs/images/*.png','docs/release-v0.2.9-preview.md','OptiScaler.ini','build.ps1','test-settings.ps1',
-                'release/Setup.cs','release/GpuCheck.cs','release/GpuProbe.cpp','release/ProbeNR.sha256','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/test_presentmon.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.3.1-preview.md','docs/release-v0.3.2-preview.md','docs/benchmarks.md'):
+                'release/Setup.cs','release/GpuCheck.cs','release/GpuProbe.cpp','release/ProbeNR.sha256','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/test_presentmon.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.3.1-preview.md','docs/release-v0.3.2-preview.md','docs/release-v0.3.3-preview.md','docs/legacy-vr.md','openxr/README.md','openxr/build.ps1','openxr/FrameWeaveXR.cpp','openxr/FrameWeaveXR.json','openxr/Launcher.cs','openxr/opencomposite.ini','tests/OpenXRTests.cpp','docs/benchmarks.md'):
     for path in here.parent.glob(pattern):
         files['Source/'+path.relative_to(here.parent).as_posix()]=path.read_bytes()
 if local:

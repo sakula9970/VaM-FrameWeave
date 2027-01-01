@@ -111,6 +111,11 @@ public sealed partial class FrameWeave {
                 return;
             }
         }
+        if(ready&&UnityEngine.XR.XRSettings.enabled&&down(KeyCode.F9)&&ModifiersHeld(held)==Ctrl&&!Typing()){
+            try{ToggleLegacyVr();}catch(Exception ex){Logger.LogWarning(ex);notice=ex.Message;}
+            if(opened)Draw();
+            return;
+        }
         if(opened&&down(KeyCode.Escape)&&!Typing()){
             if(popup!=null){popup=null;menu=false;Draw();return;}
             if(nrHelp){nrHelp=false;Draw();}

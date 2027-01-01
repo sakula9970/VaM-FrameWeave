@@ -1,12 +1,12 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FrameWeave v0.3.2 预览版使用教程</title>
+<title>FrameWeave v0.3.3 预览版使用教程</title>
 <style>
 *{box-sizing:border-box}body{background:#f5f3ee;color:#272622;margin:0;font:16px/1.8 "Microsoft YaHei",sans-serif}main,header div{max-width:940px;margin:auto;padding:24px}header{background:#1d1c19;color:white}header small,header a{color:#ff9d47}h1{font-size:34px;margin:.2em 0}h2{margin:1.6em 0 .5em;border-bottom:1px solid #cac6bb;padding-bottom:5px}h3{font-size:18px}nav a{margin-right:18px}a{color:#864000}section,aside{padding:16px 22px;border-radius:12px;background:white;margin:14px 0}aside{border-left:4px solid #fa7911}img{display:block;width:100%;max-width:760px;margin:12px auto;border-radius:12px}figcaption{font-size:14px;color:#59564f;text-align:center}table{border-collapse:collapse;width:100%;background:white}td,th{padding:9px 12px;text-align:left;border-bottom:1px solid #e1ded6}th{background:#322f2a;color:white}td:first-child{font-weight:bold}code,kbd{background:#eae6dc;padding:3px 5px;border-radius:4px;overflow-wrap:anywhere}li{margin:7px 0}summary{cursor:pointer;color:#864000}p,li,td{overflow-wrap:anywhere}ol,ul{padding-left:1.4em}@media print{body{background:white}header,th,header a,header small{background:white;color:black}img{max-width:460px}table,section,img{break-inside:avoid}}
 </style></head>
-<body><header><div><small>FRAMEWEAVE　/　v0.3.2 预览版　 ·　WINDOWS x64</small>
+<body><header><div><small>FRAMEWEAVE　/　v0.3.3 预览版　 ·　WINDOWS x64</small>
 <h1>FrameWeave · 安装与使用教程</h1>
-<p>VaM 1.22 桌面模式　 ·　 推荐 DX11　 ·　 默认 F10 打开面板</p>
-<nav><a href="#install">开始安装</a><a href="#start">第一次设置</a><a href="#tune">画质与模型</a><a href="#help">排错</a><a href="#undo">卸载恢复</a><a href="#cache">离线安装</a></nav></div></header>
+<p>VaM 1.22　 ·　 推荐 DX11　 ·　 默认 F10 打开面板</p>
+<nav><a href="#install">开始安装</a><a href="#start">第一次设置</a><a href="#tune">画质与模型</a><a href="#vr">VR 与 OpenXR</a><a href="#help">排错</a><a href="#undo">卸载恢复</a><a href="#cache">离线安装</a></nav></div></header>
 <main>
 <aside><b>先把 ZIP 解压到游戏目录以外的可写文件夹。</b> 本包内的 Setup.exe 已嵌入独立插件、原生模块和 Intel PresentMon 2.6.1 x64。大型运行库在安装时取得。常规功能可独立运行。仅“旧版 NR”需要自己已有的匹配组件，详见<a href="#legacy">旧版 NR</a>。</aside>
 <h2 id="install">01　准备与安装</h2>
@@ -90,6 +90,10 @@
 <p>桌面 DX11 的 NVIDIA NR 可在“画面对比”里并排或分割查看原图和处理结果。冻结输入不会暂停游戏。点击右上角问号查看各项说明。详见安装包内的 DLSS-NR设置指南.txt。</p>
 <p>“系统设置 → 渲染相机”可检查 DX11 桌面相机。MMD 运镜优先使用自动跟随，异常时点“重新检测”或手动选择输出相机。</p>
 <p>NVIDIA 路径适用于 RTX 30 / 40 / 50。新版建议先用“性能与模型 → 流畅 40%”、超分后处理、单次。稳定后再试均衡 50%。独立神经渲染模型与超分 INT8 选项分开。桌面 DX11 可实时预览 NVIDIA 开关和风格，查看已处理帧数。模型、处理次数可实时切换，计算比例在松开滑块时生效。处理顺序与重建方法仍需保存后重启。AMD 只映射部分参数，组件载入并不能证明效果。若掉帧明显，先关神经渲染。</p></section>
+<h3 id="vr">VR 与 OpenXR（实验）</h3>
+<p>首次使用先用安装器选 10 导入自己的 VamDlssNr 1.0.3 组件。DX11、RTX 30 / 40 / 50、单通道双宽画面。按 F10 → 系统设置 → 界面，打开「旧版 NR · VR（实验）」。开关单独保存，默认关闭。先试标准风格、处理 1 次。进入 VR 后按 Ctrl + F9 切换，观察左右眼计数是否都在增加。</p>
+<p>原 OpenVR 入口可以直接用。只有需要 OpenXR 时，才要先启用头显的 64 位 OpenXR 运行时，再把选装包中「复制到VaM目录」里的两个项目放到 VaM.exe 旁。双击 VaM (FrameWeave OpenXR).exe 启动。需要转接时可下载 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-OpenXR-Win64.zip">OpenXR 选装包</a>。</p>
+<p>VR 会暂停桌面超分、帧生成和锐化。已通过模拟运行时验证，实体头显、手柄操作和延迟待测。详见「VR与OpenXR指南.txt」。</p>
 <h3>呈现优化</h3>
 <p>桌面 DX11 下打开呈现优化，可检查浮层冲突，选择自动、强制置顶或关闭。默认自动模式仅在游戏位于前台、覆盖显示器且检测到重叠浮层时调整窗口。是否进入独立翻转由 Windows 决定，可通过性能监控实测确认。</p>
 <h3>性能监控与实测</h3>
@@ -103,7 +107,7 @@
 <li><b>景深、MXAO 或 RTGI 没变化</b>　用 DisplayDepth 检查能否区分远近。切换画质后按相机实际输入尺寸重新检查深度缓冲，必要时启用清屏前复制。使用 ReShade 时，实验性 UI 分离自动回退。</li>
 <li><b>F10 与 OFXR 冲突</b>　当前为默认 F10 时，按 <kbd>Ctrl + Shift + F8</kbd> 直接打开“系统设置 → 快捷键”。点击 <kbd>Ctrl + F8</kbd> 或 <kbd>Shift + F9</kbd> 即可切换。也可点“录制新按键”，按下组合键，点“确认使用”。Esc 取消。改键立即生效，单独保存。若其他插件也使用 F10，建议选择完全不同的主键。</li>
 <li><b>忘记当前按键</b>　退出游戏，在 <code>BepInEx\config\local.vam.frameweave.cfg</code> 的 <code>[Panel]</code> 下查看 <code>Shortcut</code>，改为 <code>Shortcut = F10</code> 可恢复默认。也可以直接改为 <code>Shortcut = F8 + LeftControl</code>。无需删除整个配置文件。</li>
-<li><b>F10 没反应</b>　查看 <code>BepInEx\LogOutput.log</code> 中是否有 FrameWeave 0.3.2。检查快捷键冲突、桌面模式及旧版插件残留。快捷键保存在 <code>BepInEx\config\local.vam.frameweave.cfg</code>。</li>
+<li><b>F10 没反应</b>　查看 <code>BepInEx\LogOutput.log</code> 中是否有 FrameWeave 0.3.3。检查快捷键冲突、桌面模式及旧版插件残留。快捷键保存在 <code>BepInEx\config\local.vam.frameweave.cfg</code>。</li>
 <li><b>帧生成在启动后自动关闭</b>　若上次开启帧生成时启动中断，本次会在创建设备前停用插帧，并打开面板显示上次记录的阶段。强制结束加载中的游戏也可能触发。超分、锐化、倍率和预设保留。需要重试时，打开帧生成并保存，再启动游戏。请保留 OptiScaler.log 和游戏日志。</li>
 <li><b>Win10 兼容性</b>　DLSS 插帧在未手动指定时跳过 Agility SDK 自动升级。保留 [FSR] 下显式设置的 FsrAgilitySDKUpgrade。尚未在 Win10 的 RTX 3080 上验证。</li>
 <li><b>帧生成一直为 1</b>　确认引擎已加载，检查面板中的当前倍率，并将游戏窗口保持在前台。检查显卡驱动和 Windows 硬件加速 GPU 调度设置。查阅 <code>OptiScaler.log</code> 与 <code>dlssg_sm86\logs</code>。</li>

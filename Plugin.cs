@@ -6,9 +6,9 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
-[assembly: System.Reflection.AssemblyVersion("0.3.2.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.3.2-preview")]
-[BepInPlugin("local.vam.frameweave","FrameWeave","0.3.2")]
+[assembly: System.Reflection.AssemblyVersion("0.3.3.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.3.3-preview")]
+[BepInPlugin("local.vam.frameweave","FrameWeave","0.3.3")]
 public sealed partial class FrameWeave:BaseUnityPlugin
 {
     Font font;
@@ -44,6 +44,8 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     string apiName;
     string ApiLabel(){
         if(!ready)return apiName+"  ·  后端未就绪";
+        if(UnityEngine.XR.XRSettings.enabled)return apiName+"  ·  "+VrRuntime();
+        if(openXrRequested)return apiName+"  ·  XR 未启动";
         if(!dx12&&session.LiveFgRoute&&!session.EnableFg&&!waitingFg&&!fgUnknown&&
            !NvidiaNr&&(!srOn.Value||NativeDetail))return "DX11  ·  桥接待机";
         if(renderSuspended)return "DX11  ·  原生回退";
@@ -155,6 +157,12 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     void LateUpdate(){
         WeaveCamera.Drain(false);
         if(!ready)return;
+        if(UnityEngine.XR.XRSettings.enabled){
+            if(capture)StopCapture();
+            TickLegacyVr();
+            return;
+        }
+        if(vrCapture)StopLegacyVr();
         bool render=Active;
         int total=Camera.allCamerasCount;
         if(!cameraRefresh&&Time.unscaledTime<cameraScan&&total==previousCameraCount&&
@@ -254,6 +262,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             scale.Value=Mathf.Clamp(scale.Value,.75f,2.5f);
             BindPresentation();
             BindPacing();
+            BindLegacyVr();
             gpu=SystemInfo.graphicsDeviceName;
             radeon=Routes.RadeonModel(SystemInfo.graphicsDeviceVendorID,gpu);
             supported=Routes.SupportsInt8(SystemInfo.graphicsDeviceVendorID,gpu);
@@ -284,7 +293,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
             BeginXe();
             liveNr=DX.nrSubmit!=null&&session.Adapter!=2&&!session.Fsr4&&
                 SystemInfo.graphicsDeviceVendorID==0x10de&&System.Text.RegularExpressions.Regex.IsMatch(gpu,@"RTX [345]0\d\d");
-            if(session.Adapter==3){
+            if(session.Adapter==3&&!UnityEngine.XR.XRSettings.enabled){
                 try{CheckLegacy();}catch(Exception e){LegacyFailed(e);}
             }
             Report("NR live controls="+liveNr);
@@ -377,7 +386,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     void PreviewNr(){
         if(compareMode!=0&&(!CanCompare||draft.Nr["ShowSkinMask"]!=0))StopCompare();
         nrRetry=false;
-        if(!ready||!liveNr||draft.Adapter==2)return;
+        if(!ready||!liveNr||draft.Adapter==2||UnityEngine.XR.XRSettings.enabled)return;
         if(draft.Adapter==3){
             try{CheckLegacy();}catch(Exception e){notice=e.Message;return;}
         }
@@ -467,6 +476,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(advanced&&tab==PresentationTab)RefreshPresentationPage();
         if(advanced&&tab==7)RefreshPerf();
         if(!advanced)RefreshHome();
+        if(vrInfo)vrInfo.text=LegacyVrStatus();
         if(apiLabel!=null)apiLabel.text=ApiLabel();
         if(uiLabel!=null)uiLabel.text=UiSplitLabel();
         if(paceLabel!=null)SetReadout(paceLabel,PacingStatus());
@@ -483,11 +493,11 @@ public sealed partial class FrameWeave:BaseUnityPlugin
     }
     string Status(){
         if(!ready)return "后端加载失败，请检查 BepInEx 日志";
+        if(UnityEngine.XR.XRSettings.enabled)return LegacyVrStatus();
         int err=DX.fw_count(3);
         if(renderSuspended)return (deviceLost?"设备丢失，请重启":"原生回退，切换超分重试")+"  0x"+renderFault.ToString("X8");
         if(err!=0)return "渲染回退   0x"+err.ToString("X8");
         if(NativeDetail&&!Active&&!Dlssg)return "原生细节   插帧已关";
-        if(UnityEngine.XR.XRSettings.enabled)return "VR 模式已暂停桌面渲染";
         if(!HasSource||Active&&!CaptureReady)return "等待桌面输出相机";
         if(Active&&!capture.Recent)return "等待画面提交 · "+capture.Source.name;
         if(Strength>0 && DX.fw_count(4)!=0)return "锐化已暂停  0x"+DX.fw_count(4).ToString("X8");
@@ -514,7 +524,7 @@ public sealed partial class FrameWeave:BaseUnityPlugin
         if(waitingFg&&session.LiveRate)FgCommand(-1);
         ReleaseShortcut();
         CheckSaved();Report("Final "+Status());
-        ready=false;StopCapture();
+        ready=false;StopLegacyVr();StopCapture();
         WeaveCamera.Drain(true);
         GL.IssuePluginEvent(DX.render,16);
     }

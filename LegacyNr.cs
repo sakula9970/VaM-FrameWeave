@@ -9,7 +9,7 @@ using System.Reflection;
 
 // VamDlssNr 1.0.3, ABI 4. Only the NR view API is used. Unity, camera,
 // SR, FG, UI and hotkeys remain under FrameWeave's exclusive control.
-internal sealed class LegacyNr {
+internal sealed partial class LegacyNr {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
     static extern IntPtr LoadLibraryExW(string file,IntPtr reserved,uint flags);
     delegate IntPtr Status(int view);
@@ -113,14 +113,16 @@ internal sealed class LegacyNr {
     RenderTexture input,output,motion,depth,scaledMotion,scaledDepth;
     LegacyMask mask;
     bool after;
-    static RenderTexture Surface(int w,int h,RenderTextureFormat format){
+    static RenderTexture Surface(int w,int h,RenderTextureFormat format,bool stereo=false){
         var t=new RenderTexture(w,h,0,format,RenderTextureReadWrite.Linear);
+        if(stereo)t.vrUsage=VRTextureUsage.TwoEyes;
         t.name="FrameWeave NR "+format;t.filterMode=FilterMode.Point;t.wrapMode=TextureWrapMode.Clamp;
         if(!t.Create()){UnityEngine.Object.Destroy(t);throw new IOException("旧版 NR 辅助纹理分配失败");}
         return t;
     }
-    static RenderTexture Create(int w,int h){
+    static RenderTexture Create(int w,int h,bool stereo=false){
         var t=new RenderTexture(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        if(stereo)t.vrUsage=VRTextureUsage.TwoEyes;
         t.name="FrameWeave VamDlssNr";t.filterMode=FilterMode.Point;
         if(!t.Create()){UnityEngine.Object.Destroy(t);throw new IOException("旧版 NR 纹理分配失败");}
         return t;
@@ -206,7 +208,8 @@ internal sealed class LegacyNr {
         internal RenderTexture Texture;
         internal bool Ready {get{return raw&&raw.IsCreated()&&Texture&&Texture.IsCreated()&&tracker;}}
         Component tracker;
-        object hair,view;
+        object hair;
+        object[] eyeViews;
         Array views;
         FieldInfo current,clean,position;
         MethodInfo drawSkin,drawHair;
@@ -226,16 +229,20 @@ internal sealed class LegacyNr {
             t.GetField("CfgMaskAnatomyNames",All).SetValue(null,cfg.Bind<string>("Mask","Parts",
                 "gums,tongue,teeth,tooth,lacrimal,tear,lash,brow,scalp,cornea,sclera,iris,pupil,nail",""));
         }
-        internal void Start(Assembly a,int w,int h,int ow,int oh){
+        internal void Start(Assembly a,int w,int h,int ow,int oh,bool stereo=false){
             var type=a.GetType("VamDlssNr.SkinMotionTracker",true);
             var vt=a.GetType("VamDlssNr.MotionView",true);
             Configure(a.GetType("VamDlssNr.VamDlssNrPlugin",true));
-            views=Array.CreateInstance(vt,1);
-            view=Activator.CreateInstance(vt);
+            int eyes=stereo?2:1;
+            views=Array.CreateInstance(vt,eyes);
+            eyeViews=new object[eyes];
+            for(int i=0;i<eyes;i++){
+                eyeViews[i]=Activator.CreateInstance(vt);
+                vt.GetField("TargetXRange",All).SetValue(eyeViews[i],new Vector2((float)i/eyes,(i+1f)/eyes));
+            }
             current=vt.GetField("CurrentVP",All);
             clean=vt.GetField("NonJitteredVP",All);
             position=vt.GetField("CameraPos",All);
-            vt.GetField("TargetXRange",All).SetValue(view,new Vector2(0,1));
             for(int i=0;i<6;i++)for(int c=0;c<3;c++)keys[i,c]=Routes.Regions[i]+Routes.Channels[c];
             raw=Surface(w,h,RenderTextureFormat.ARGB32);
             Texture=Surface(ow,oh,RenderTextureFormat.ARGB32);
@@ -266,10 +273,17 @@ internal sealed class LegacyNr {
         }
         internal Vector3 Draw(Camera cam,RenderTexture depth,Neural n,Vector3 global){
             var sent=SetColors(n,global);
-            current.SetValue(view,GL.GetGPUProjectionMatrix(cam.projectionMatrix,true)*cam.worldToCameraMatrix);
-            clean.SetValue(view,GL.GetGPUProjectionMatrix(cam.nonJitteredProjectionMatrix,true)*cam.worldToCameraMatrix);
-            position.SetValue(view,cam.transform.position);
-            views.SetValue(view,0);
+            bool stereo=views.Length==2;
+            for(int i=0;i<views.Length;i++){
+                var eye=(Camera.StereoscopicEye)i;
+                var view=stereo?cam.GetStereoViewMatrix(eye):cam.worldToCameraMatrix;
+                var projection=stereo?cam.GetStereoProjectionMatrix(eye):cam.projectionMatrix;
+                var vp=GL.GetGPUProjectionMatrix(projection,true)*view;
+                current.SetValue(eyeViews[i],vp);
+                clean.SetValue(eyeViews[i],stereo?vp:GL.GetGPUProjectionMatrix(cam.nonJitteredProjectionMatrix,true)*view);
+                position.SetValue(eyeViews[i],stereo?(Vector3)view.inverse.GetColumn(3):cam.transform.position);
+                views.SetValue(eyeViews[i],i);
+            }
             hairArgs[3]=colors[1];
             var previous=RenderTexture.active;
             var saved=Shader.GetGlobalTexture("_CameraDepthTexture");
@@ -291,7 +305,7 @@ internal sealed class LegacyNr {
                     soft=Surface(raw.width,raw.height,RenderTextureFormat.ARGB32);
                     soft.filterMode=FilterMode.Bilinear;
                 }
-                blur.SetFloat("_VdnEyes",1);
+                blur.SetFloat("_VdnEyes",views.Length);
                 blur.SetVector("_VdnBlurStep",new Vector4(radius*.25f/raw.width,0,0,0));
                 Graphics.Blit(raw,soft,blur);
                 blur.SetVector("_VdnBlurStep",new Vector4(0,radius*.25f/raw.height,0,0));

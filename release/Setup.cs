@@ -10,9 +10,9 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Security.Cryptography;
 [assembly: AssemblyTitle("FrameWeave Setup")]
-[assembly: AssemblyVersion("0.3.2.0")]
-[assembly: AssemblyInformationalVersion("0.3.2-preview")]
-[assembly: AssemblyFileVersion("0.3.2.0")]
+[assembly: AssemblyVersion("0.3.3.0")]
+[assembly: AssemblyInformationalVersion("0.3.3-preview")]
+[assembly: AssemblyFileVersion("0.3.3.0")]
 partial class Setup {
     const string Plugin=@"BepInEx\plugins\FrameWeave";
     const string Native=@"VaM_Data\Plugins\WeaveDX.dll";
@@ -115,7 +115,7 @@ partial class Setup {
             Console.Write("\r下载中 {0,3}%  ",done*100/length);
             try {
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="FrameWeave/0.3.2-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
+                req.UserAgent="FrameWeave/0.3.3-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
                 req.AddRange(done,end);
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     if(res.ResponseUri.Scheme!="https")throw new IOException("需要 HTTPS");
@@ -348,7 +348,7 @@ partial class Setup {
         System.Threading.Mutex guard=null;
         try{
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("FrameWeave  v0.3.2 预览版   |   VaM 1.22   Windows x64");
+            Console.WriteLine("FrameWeave  v0.3.3 预览版   |   VaM 1.22   Windows x64");
             if(LegacyPlan.Embedded)Console.WriteLine("本地内置版  ·  安装和升级自动补齐 VamDlssNr 1.0.3。仅供本人使用，请勿上传。");
             if(args.Length>=2&&args[0]=="--network"){
                 ConfigureNetwork(args[1]);

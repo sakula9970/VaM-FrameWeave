@@ -1,14 +1,20 @@
-# FrameWeave · v0.3.2 预览版
+# FrameWeave · v0.3.3 预览版
 
-为 **VaM 1.22 桌面模式**开发的中文图形插件。按 **F10** 打开控制中心，分别设置超分辨率、帧生成和神经渲染（NR）。想保留原生分辨率时，可以只开插帧。调人物光影时，可以把面板收成窄侧栏，按住按钮对照原图。
+为 **VaM 1.22** 开发的中文图形插件。按 **F10** 打开控制中心，分别设置超分辨率、帧生成和神经渲染（NR）。想保留原生分辨率时，可以只开插帧。调人物光影时，可以把面板收成窄侧栏，按住按钮对照原图。
 
-**[下载 Windows x64 安装包](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.2-preview/FrameWeave-0.3.2-preview-Win64.zip)**　·　[中文安装教程](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.2-preview/FrameWeave-0.3.2-preview-Guide-zh-CN.html)　·　[SHA-256](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.2-preview/FrameWeave-0.3.2-preview-Win64.zip.sha256)　·　[版本更新](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.2-preview)
+**[下载 Windows x64 安装包](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-Win64.zip)**　·　[中文安装教程](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-Guide-zh-CN.html)　·　[SHA-256](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-Win64.zip.sha256)　·　[版本更新](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.3-preview)
 
 已有完整安装的用户，退出 VaM 后运行新版 **Setup.exe**，选 **6** 即可保留配置升级。通用运行库沿用上一版。可选的旧版 NR 需要本机已有的 [VamDlssNr 1.0.3 组件](docs/nr-guide.md#本地组件)。
 
 ![FrameWeave v0.3.0 控制中心，DLSS-G 3× 下的输出帧率、基础帧 1% Low 与整卡显存占用](release/Panel.png)
 
 图为 v0.3.0 的 DX11 实机界面，v0.3.2 在帧生成页新增了后端和限帧选项。帧率仅用于展示读数位置，人物场景的表现取决于显卡、场景和渲染设置。
+
+## v0.3.3 更新
+
+- **旧版 NR 双眼模式（实验）** 默认关闭。DX11 下按 F10 → 系统设置 → 界面，打开「旧版 NR · VR」。进入 VR 后用 Ctrl + F9 对比原图。
+- **[OpenXR 选装包](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-OpenXR-Win64.zip)** 通过 OpenComposite 转接，只影响本次启动。桌面和原 OpenVR 用户无需安装。[校验值](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-OpenXR-Win64.zip.sha256)
+- 已在 RTX 4070 SUPER 上用模拟运行时验证。实体头显、实际手柄操作和延迟待测。[设置步骤与实测范围](docs/legacy-vr.md)
 
 ## v0.3.2 更新
 
@@ -101,7 +107,7 @@ DXGI 计数包含 Windows 后续可能丢弃的帧。若要核对显示事件率
 ## 安装
 
 1. 准备好 Windows 10/11 x64、.NET Framework 4.8、VaM 1.22 和 BepInEx 5 x64。用桌面模式启动一次，确认能正常运行，再保存场景并退出。
-2. 下载对应版本的 Windows x64 安装包。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.3.2-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
+2. 下载对应版本的 Windows x64 安装包。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.3.3-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
 3. 先备份 BepInEx、VaM_Data 下的 Plugins、游戏根目录的图形代理 DLL、OptiScaler 和 dlssg_sm86 文件夹及同名 INI。已有其他画质补丁时请先确认兼容性。
 4. 把 ZIP 解压到游戏目录外的可写目录，打开“使用教程.html”，阅读依赖说明。运行 `Setup.exe`，RTX 选择 1，通用 FSR 选择 2，需要 Radeon 实验组件才选 3。选中游戏目录下的 `VaM.exe`，核对路径后输入 Y。
 5. 首次安装需从 GitHub 下载约 1.55 GB 运行库，AMD 实验组件另需约 202 MB。离线安装可将[对应的原版 ZIP](THIRD_PARTY.md) 按原名放到安装器旁的 `Cache` 文件夹，安装器会逐包核对 SHA-256。
@@ -112,7 +118,7 @@ DXGI 计数包含 Windows 后续可能丢弃的帧。若要核对显示事件率
 
 ## 第一次使用
 
-首次安装时所有效果默认关闭。推荐先用桌面 DX11。右上角显示游戏图形接口，左下角显示显卡、分辨率和渲染路径。需要跨接口处理时会自动桥接至 DX12。VR 模式会暂停桌面渲染。原生 DX12 适配暂缓，本版未复测。
+首次安装时所有效果默认关闭。推荐先用桌面 DX11。右上角显示游戏图形接口，左下角显示显卡、分辨率和渲染路径。需要跨接口处理时会自动桥接至 DX12。VR 模式会暂停桌面渲染，旧版 NR 可单独开启双眼处理。原生 DX12 适配暂缓，本版未复测。
 
 | 目标 | 操作 |
 | --- | --- |
@@ -122,9 +128,19 @@ DXGI 计数包含 Windows 后续可能丢弃的帧。若要核对显示事件率
 | 调人物光影 | 在「神经渲染」中选择适配器。新版 NVIDIA NR 支持实时调整风格、模型、处理次数和计算比例。旧版 NR 支持实时切换超分前后处理。 |
 | 使用实验选项 | DLSS 超分 INT8 仅供 RTX 20/30 尝试。RX 6000 及以上可尝试 [FSR 4 超分](docs/live-preview.md)，Radeon 实机效果待验证。 |
 
+### 旧版 NR 的 VR 模式（实验）
+
+先用安装器选 10 导入本机的 VamDlssNr 1.0.3 组件。按 F10，在「系统设置 → 界面」或「神经渲染 → 旧版 NR → 性能与模型」打开「旧版 NR · VR」。开关默认关闭、单独保存，可在进入 VR 前设置。进入 VR 后按 Ctrl + F9 切换。若面板也绑定此组合，面板优先。
+
+VR 沿用旧版 NR 的风格、画面混合、局部色调、局部结构、处理次数和人物分区。调整这些参数后点「应用并保存」。无需打开桌面 NR。每眼按头显提供的渲染尺寸独立处理，建议先用 1 次。桌面超分、插帧、锐化和超分前后顺序不作用于双眼。
+
+仅支持 DX11、RTX 30 / 40 / 50 和单通道双宽立体画面。混合为零、视图或输入不匹配、模型不可用时显示原画。开关旁可查看双眼计数或回退原因。模型或设备异常后，排除问题再关开一次。
+
+可选的 `VaM (FrameWeave OpenXR).exe` 通过 OpenComposite 把 VaM 的 OpenVR 输出转给本机 OpenXR 运行时。它只对本次启动生效，需单独下载上方选装包。已在 RTX 4070 SUPER 模拟 OpenVR 和 OpenXR，实体头显、手柄交互和 Oculus 运行时待测。详见[OpenXR 启动与双眼验证记录](docs/legacy-vr.md)。
+
 **快捷键**　打开系统设置 → 快捷键，可录制主键与 Ctrl、Shift、Alt 的组合，也可以一键使用 Ctrl + F8、Shift + F9 或恢复 F10。录制后点“确认使用”，按 Esc 取消。快捷键单独保存，即时生效。默认 F10 与 OFXR 冲突时，按 Ctrl + Shift + F8 直达改键页。忘记快捷键可退出游戏后在 BepInEx/config/local.vam.frameweave.cfg 的 [Panel] 下将 Shortcut 改为 F10。
 
-[本版说明](docs/release-v0.3.2-preview.md) · [开发方向与验收标准](docs/roadmap.md) · [第三方组件](THIRD_PARTY.md)
+[本版说明](docs/release-v0.3.3-preview.md) · [开发方向与验收标准](docs/roadmap.md) · [第三方组件](THIRD_PARTY.md)
 
 ## 兼容性与反馈
 

@@ -315,7 +315,10 @@ public sealed partial class FrameWeave{
             NrLine("Passes",343,passes,1);
             Rule(261,373,768);
             Label("计算尺寸",261,385,156,35,15,Paper);
-            Label(!srOn.Value||NativeDetail?"当前按原生分辨率处理。":N["NRBeforeDLSS"]!=0?"内部渲染尺寸    ·    旧版 NR → 超分 → 锐化":"输出尺寸    ·    超分 → 旧版 NR → 锐化",447,385,540,35,14,Soft).alignment=TextAnchor.MiddleRight;
+            Label(UnityEngine.XR.XRSettings.enabled?"VR 按每眼原生尺寸处理。":!srOn.Value||NativeDetail?"当前按原生分辨率处理。":N["NRBeforeDLSS"]!=0?"内部渲染尺寸    ·    旧版 NR → 超分 → 锐化":"输出尺寸    ·    超分 → 旧版 NR → 锐化",447,385,540,35,14,Soft).alignment=TextAnchor.MiddleRight;
+            Surface("LegacyVr",241,508,808,92);
+            VrRow(261,516,768);
+            Label("仅双宽立体画面。沿用旧版风格和分区，独立于桌面 NR 开关。",261,556,760,33,14,Soft);
             Key("LegacyStyle","调整旧版风格",241,458,166,39,delegate{Navigate(1);});
             Label("每次处理有独立的历史帧和显存开销，建议先试 1 次。",428,458,607,39,14,Soft);
             return;

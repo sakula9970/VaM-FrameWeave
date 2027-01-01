@@ -36,7 +36,7 @@ public sealed partial class FrameWeave {
         if(!windowResume.Value&&windowMode.Value!=0)windowPaused=true;
         if(windowMode.Value!=2||windowRelease.Value||windowPaused)desktop.Unpin();
     }
-    void OnDisable(){StopCapture();cameraRefresh=true;ReleasePacing(null);StopMonitor();ReleasePresentation();}
+    void OnDisable(){StopLegacyVr();StopCapture();cameraRefresh=true;ReleasePacing(null);StopMonitor();ReleasePresentation();}
     void OnDestroy(){ReleasePacing(null);ReleasePresentation();}
     void ReleasePresentation(){
         desktop.Restore();
