@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <wrl/client.h>
+#include "InputRetirement.h"
 
 // Render-thread state belonging to the current DX11 wrapper. The DX12 game
 // queue submitting Streamline commands can differ from the interop queue.
 namespace FrameWeaveAsync {
 using Microsoft::WRL::ComPtr;
 using Cache = Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C;
+Cache& DedicatedInputs();
 struct Color {
     ID3D12Resource* scene = nullptr;
     D3D11_BOX boxes[4]{};
@@ -55,10 +57,13 @@ struct Bridge {
     SharedFence read, upload;
     Slot slots[3];
     Input inputs[DX11_WITH_DX12_INPUT_FRAMES];
+    InputRetirement retirement;
     UINT64 serial = 0, last = 0;
     UINT rectFrames=0;
     UINT frames = 0, reused = 0, tags = 0, waits = 0, busy = 0;
     bool stopped = false;
+    bool readerSync = false;
+    UINT readerHandoffs = 0;
 
     bool Init(IDXGISwapChain* sc, ID3D12CommandQueue* q, ID3D12Device* dev, ID3D11Device5* dx11) {
         if (owner) return owner==sc && game.Get()==q && copy && !stopped;
@@ -79,6 +84,11 @@ struct Bridge {
                 FAILED(slot.list->Close())) return false;
         }
         if (FAILED(dev->CreateCommandQueue(&desc,IID_PPV_ARGS(&copy)))) return false;
+        // Read only when the bridge is created. No INI access on the frame path.
+        auto* cfg=Config::Instance();
+        readerSync=cfg->GetRawValue("FrameWeave","FgReaderSync")=="1" &&
+            cfg->GetRawValue("FrameWeave","Generator")=="DLSS" &&
+            cfg->FGNvngxReplacement.value_or_default()!=FGNvngxReplacement::Custom;
         LOG_INFO("FrameWeave async COPY active, shared input slots {}, separate FG queue {}",
                  DX11_WITH_DX12_INPUT_FRAMES,q!=Dx11WithDx12::GetD3D12CommandQueue());
         return true;
@@ -156,8 +166,8 @@ struct Bridge {
         if (color.scene) ++reused;
         if (patch) ++rectFrames;
         if (frames==1 || frames%300==0)
-            LOG_INFO("FrameWeave async copies={} alias={} rects={} directTags={} GPUwait={} ringBusy={}",
-                     frames,reused,rectFrames,tags,waits,busy);
+            LOG_INFO("FrameWeave async copies={} alias={} rects={} directTags={} GPUwait={} ringBusy={} readerSync={}",
+                     frames,reused,rectFrames,tags,waits,busy,readerHandoffs);
         return true;
     }
     void Presented(IDXGISwapChain* sc) {
@@ -173,6 +183,31 @@ struct Bridge {
         }
         for (auto& input:inputs) if(input.pending) {input.pending=false;input.ticket=id;}
     }
+    void RetireInputs(IDXGISwapChain* sc, IFGFeature_Dx12* fg, bool presented) {
+        if (owner!=sc) return;
+        auto& s=State::Instance();
+        if (!presented || stopped || s.isShuttingDown || s.currentSwapchain!=sc ||
+            !fg || s.currentFG!=fg || s.activeFgOutput!=FGOutput::DLSSG ||
+            s.activeFgInput!=FGInput::Upscaler || Config::Instance()->IsFGEnabled() ||
+            fg->IsActive() || fg->GetCommandQueue()!=game.Get()) {
+            retirement.Cancel();
+            return;
+        }
+        unsigned held=0;
+        for (const auto& slot:inputs) {
+            if (slot.pending) { retirement.Cancel(); return; }
+            if (slot.depth) ++held;
+            if (slot.mv) ++held;
+        }
+        if (!held || !retirement.Ready(GetTickCount64(),last,done.d12.Get(),
+                                      read.next,read.d12.Get(),upload.next,upload.d12.Get())) return;
+        // This is the FG-only cache. The feature's SR/NR cache, color slots,
+        // presentation queues and shared sync objects must survive a pause.
+        for (auto& slot:inputs) slot=Input{};
+        Dx11WithDx12::ResetUpscalerResourceCache(DedicatedInputs(),false);
+        retirement.Cancel();
+        LOG_INFO("FrameWeave retired paused FG inputs, {} shared references",held);
+    }
 };
 static Bridge bridge;
 static bool Active(ID3D12CommandQueue* q) {
@@ -181,6 +216,7 @@ static bool Active(ID3D12CommandQueue* q) {
 }
 bool BeforeWrite(UINT index) {
     auto& b=bridge;
+    b.retirement.Cancel();
     auto& input=b.inputs[index%DX11_WITH_DX12_INPUT_FRAMES];
     if (input.pending) return false;
     if (!input.ticket) return true;
@@ -201,19 +237,29 @@ static bool Forward(ID3D12CommandQueue* q) {
     const auto value=++b.upload.next;
     return ctx && SUCCEEDED(ctx->Signal(b.upload.d11.Get(),value)) && SUCCEEDED(q->Wait(b.upload.d12.Get(),value));
 }
-bool Tag(const Cache& cache, ID3D12CommandQueue* q) {
+bool CanDeferInputSync() {
+    if (!bridge.readerSync) return false;
+    auto& s=State::Instance();
+    if (!s.currentFG || s.activeFgOutput!=FGOutput::DLSSG || s.activeFgInput!=FGInput::Upscaler ||
+        s.currentFG->IsPaused() || !s.currentFG->IsActive() ||
+        Config::Instance()->FGEnableDepthScale.value_or_default()) return false;
+    auto* q=s.currentFG->GetCommandQueue();
+    return Active(q) && q!=Dx11WithDx12::GetD3D12CommandQueue();
+}
+bool Tag(const Cache& cache, ID3D12CommandQueue* q, bool deferred) {
     auto& b=bridge;
     const auto& mv=cache.CurrentMv();
     const auto& depth=cache.CurrentDepth();
     if (!Active(q) || !mv.OwnsSharedTexture || !depth.OwnsSharedTexture ||
         !mv.Dx12Resource || !depth.Dx12Resource) return false;
-    // The interop queue already waits in PrepareUpscalerResources. If the
-    // FG queue is different, fence that actual reader before its tag commands.
-    if (q!=Dx11WithDx12::GetD3D12CommandQueue() && !Forward(q)) return false;
+    // With deferred preparation no queue has waited yet. Always fence the
+    // actual consumer, even when the queue changed during EvaluateState.
+    if ((deferred || q!=Dx11WithDx12::GetD3D12CommandQueue()) && !Forward(q)) return false;
     auto& input=b.inputs[cache.FrameIndex%DX11_WITH_DX12_INPUT_FRAMES];
     input.mv=mv.Dx12Resource;
     input.depth=depth.Dx12Resource;
     input.pending=true;
+    if (deferred) ++b.readerHandoffs;
     ++b.tags;
     return true;
 }

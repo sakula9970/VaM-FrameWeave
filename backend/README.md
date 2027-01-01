@@ -1,6 +1,20 @@
 # FrameWeave 集成后端
 
-FrameWeave 使用 OptiScaler NR v0.10.3.3 的源码构建游戏目录下的 winmm.dll。prepare.py 校验并修改 dllmain.cpp、Streamline_Proxy.h 、DLSSG_Dx12.cpp 和 FFXFeature_Dx12.cpp，加入 BootGuard.h、BootVaM.h 、LiveDlssg.h 和 FsrVersion.h。DX11 的 DLSS-G 桥接在这里执行。Unity 提交单个原子请求，后端在持锁的帧生成更新中检查路由和插帧上限，再走原有的倍率变更流程。返回成功仅说明后端接受请求，面板另行检查 Streamline 输出。
+FrameWeave 使用 OptiScaler NR v0.10.3.3 的源码构建游戏目录下的 winmm.dll。prepare.py 校验上游文件并向 DLSSG_Dx12.cpp 和 XeFG_Dx12.cpp 的帧生成更新流程接入 LiveDlssg.h。Unity 提交请求，后端在渲染线程检查正在使用的引擎及插帧上限，再调用原有的切换流程。
+
+## DX11 帧生成切换
+
+FrameWeaveDlssgV1 保留旧接口。FrameWeaveDlssgV2 允许 dlssg-to-xefg 请求最高 6×，其他 DLSS-G 路径仍限 4×。FrameWeaveXeFGV1 单独处理原版 XeSS，受运行库的倍率上限和动态调节能力限制。两条新接口都用 -2 查询上限、-1 取消未消费的请求、0 查询回执、1 暂停、2 及以上设定总倍率。后端上限返回 0 表示尚未取得读数。
+
+面板收到回执后再验证输出。DLSS-G 和增强版需要连续三次 Streamline 读数匹配。原版 XeSS 使用两段 DXGI 呈现计数与 Unity 基础帧数对照。切换期间释放基础帧限制，恢复时重新采样。启动时未加载对应交换链、切换引擎或切换 XeSS 后端仍需重启。
+
+### DX11 插帧输入回收
+
+原生分辨率插帧通过异步桥接提交深度和运动矢量。关闭 DLSS-G 或 XeSS 增强后，后端在成功呈现且帧生成已停用时开始计时。连续空闲 4 秒后检查读写和复制围栏。GPU 尚未完成时留到下次呈现再检查。重新写入或恢复插帧会取消本次计时。只清理插帧专用缓存和桥接持有的输入引用，保留超分、NR、最终画面呈现和同步资源。
+
+相机直读连续成功至少 30 帧且达到 1.5 秒后，按现有的 12 帧延迟释放机制回收备用运动矢量和深度纹理。后处理组件或命令缓冲需要中转时会重新创建它们。
+
+验证时分别测试短暂停、长暂停、恢复及切倍率。长暂停后应看到一次 `retired paused FG inputs`，短暂停时不应出现。相机直读恢复后检查 `retiring fallback motion and depth` 及 Unity 纹理计数。共享输入可能在进程统计中重复计数，评估显存收益时需同时采集整卡读数。
 
 ## DX11 神经渲染实时预览
 
@@ -16,6 +30,10 @@ python backend/prepare.py .build/OptiScalerNR
 msbuild .build/OptiScalerNR/OptiScaler/OptiScaler.vcxproj /m /p:Configuration=Release /p:Platform=x64 /p:SolutionDir="$PWD\.build\OptiScalerNR\" /p:OutDir="$PWD\.build\LiveBackend\"
 cl /nologo /EHsc /std:c++20 /utf-8 backend/test_boot.cpp /Fo.build/ /Fe.build/test_boot.exe
 .\.build\test_boot.exe
+cl /nologo /EHsc /std:c++20 /utf-8 backend/test_live_fg.cpp /Fo.build/ /Fe.build/test_live_fg.exe
+.\.build\test_live_fg.exe
+cl /nologo /EHsc /std:c++20 /utf-8 backend/test_input_retirement.cpp /Fo.build/ /Fe.build/test_input_retirement.exe
+.\.build\test_input_retirement.exe
 ```
 
 prepare.py 会核对上游源码摘要。build.ps1 会检查后端导出函数，并将同一份 DLL 嵌入安装器。上游和 FrameWeave 各自的许可及第三方声明仍适用。测试时可用 python backend/check_trial.py B.log C.log 复核隔离测试日志，需要同名 .opti.log 与 .sm86/logs/dlssg_sm86.log 文件。
@@ -54,7 +72,7 @@ FrameWeaveNrCompareV1 是 Unity 渲染线程事件。低两位表示关闭、左
 
 ## DX11 计时与性能检查
 
-控制中心通过 FrameWeaveOutputV1 读取最终交换链的累计呈现次数、QPC 时间戳及计数所属的交换链代号。监控开启后，桥接呈现线程仅在主交换链上约每 100 毫秒调用一次 GetLastPresentCount，不额外读取 Streamline 状态。托管端每半秒读取一次快照，取最近五次有效读数计算输出帧率。交换链变化、读取失败或采样中断会清空统计。此计数包含生成帧，Windows 丢弃的帧需通过 PresentMon 另行核查。
+控制中心通过 FrameWeaveOutputV1 读取最终交换链的累计呈现次数、QPC 时间戳及计数所属的交换链代号。性能监控采样、原版 XeSS 确认切换、FSR 或原版 XeSS 验证动态基础帧限制时，桥接呈现线程仅在主交换链上约每 100 毫秒调用一次 GetLastPresentCount，不额外读取 Streamline 状态。停止监控不影响其他两项读取计数。监控面板每半秒读取一次快照，取最近五次有效读数计算输出帧率。交换链变化、读取失败或采样中断会清空统计。此计数包含生成帧，Windows 丢弃的帧需通过 PresentMon 另行核查。
 
 F10 → 高级设置 → 耗时监控，点击开始监控。此开关只在本次运行生效，关闭面板后仍会采集，点击停止监控即可关闭。GPU 时间戳按四帧一次轮换四组查询，读取时禁止强制刷新。画面准备包括从采集结束到提交前的相机处理和其他滤镜。DX11 输入处理统计本队列的操作，无法拆出 DLSS-G 内部计算或测量生成帧的上屏间隔。CPU 统计每 60 次基础帧提交更新一次，复制槽等待已包含在桥接提交内。Present 耗时包含同步和调度，两侧时间会重叠。
 
@@ -78,3 +96,11 @@ UI 分离启用并且共享纹理可用时，最终呈现与 HUDLessColor 复用
 从干净的上游代码执行 prepare.py。涉及的编译单元有 with_dx12/dx11_with_dx12_sc.cpp 和 inputs/FG/Upscaler_Inputs_Dx11wDx12.cpp。BridgeAsync.h 仅在交换链编译单元包含一次。升级旧后端还需包含原有的 DLSSG_Dx12.cpp 等改动，建议使用完整构建。
 
 OptiScaler.log 中的 FrameWeave async COPY active 表示队列创建成功。随后每 300 次成功复制记录一次累计值。copies 是异步复制次数，alias 是复用场景纹理次数，rects 是需要补回矩形的帧数，directTags 是直接标记共享深度和运动矢量的帧数，GPUwait 是桥接复用槽时额外排入的 GPU 等待次数，ringBusy 是复制命令槽都在使用而回退的次数。计数包含载入和菜单阶段，不能用来推算基础帧率。复测时应核对前台状态、实际倍率、UI 接收、PresentMon 呈现模式和丢弃比例。
+
+### 实验项 · 仅在读取深度和运动矢量的队列上同步
+
+本实验默认关闭。使用包含本改动的后端，在 OptiScaler.ini 已有的 `[FrameWeave]` 段中设置 `FgReaderSync=1` 并重启游戏。删除该项或改为 0 后重启即可恢复。只在桥接创建时读取开关。
+
+使用 DX11 原生分辨率独立插帧、Generator 为 DLSS、深度缩放关闭并且帧生成使用独立队列时，允许把共享深度和运动矢量的同步推迟到实际读取队列。直接标记不可用时会在读取输入前恢复互操作队列的等待。保留共享纹理复用围栏、场景颜色和 UI 的同步。超分和 NR 的外部缓存、XeSS 增强等自定义替换组件沿用原路径。
+
+OptiScaler.log 的 `readerSync` 是使用新同步方式的累计帧数，属于 `directTags` 的子集。保持游戏前台，用相同机位和设置分别运行两次。开启时执行 `python backend/check_queue_trial.py OptiScaler.log --enabled`，关闭时执行 `python backend/check_queue_trial.py OptiScaler.log`。请在下一次启动前保存日志。检查只验证路由和已知同步错误，性能对照另需 Unity 基础帧时间、PresentMon 显示间隔和实际倍率。

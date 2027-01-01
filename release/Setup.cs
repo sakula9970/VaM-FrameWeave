@@ -10,9 +10,9 @@ using System.Diagnostics;
 using System.Windows.Forms;
 using System.Security.Cryptography;
 [assembly: AssemblyTitle("FrameWeave Setup")]
-[assembly: AssemblyVersion("0.3.1.0")]
-[assembly: AssemblyInformationalVersion("0.3.1-preview")]
-[assembly: AssemblyFileVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.3.2.0")]
+[assembly: AssemblyInformationalVersion("0.3.2-preview")]
+[assembly: AssemblyFileVersion("0.3.2.0")]
 partial class Setup {
     const string Plugin=@"BepInEx\plugins\FrameWeave";
     const string Native=@"VaM_Data\Plugins\WeaveDX.dll";
@@ -115,7 +115,7 @@ partial class Setup {
             Console.Write("\r下载中 {0,3}%  ",done*100/length);
             try {
                 var req=(HttpWebRequest)WebRequest.Create(url);
-                req.UserAgent="FrameWeave/0.3.1-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
+                req.UserAgent="FrameWeave/0.3.2-preview";req.Timeout=15000;req.ReadWriteTimeout=30000;
                 req.AddRange(done,end);
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     if(res.ResponseUri.Scheme!="https")throw new IOException("需要 HTTPS");
@@ -215,6 +215,7 @@ partial class Setup {
         }
         var asm=Assembly.GetExecutingAssembly();
         StageUpdate(release,stage);
+        StageXe(stage);
         using(var r=new StreamReader(asm.GetManifestResourceStream("OptiScaler.ini"))){
             string ini=r.ReadToEnd();
             if(fsr)ini=ini.Replace("Upscaler=dlss","Upscaler=fsr31").Replace("Generator=DLSS","Generator=FSR");
@@ -294,7 +295,7 @@ partial class Setup {
         }else{
             if(offline)CheckCache(amd);
             // Pinned runtime payloads occupy about 2.45 GiB plus optional AMD assets.
-            Preflight(root,keys.Concat(extra),legacy.Bytes+((amd?2970L:2620L)<<20)+(release==null?0:4*release.Package().size)+rs.CopySize,
+            Preflight(root,keys.Concat(extra),legacy.Bytes+((amd?2990L:2640L)<<20)+(release==null?0:4*release.Package().size)+rs.CopySize,
                 MissingBytes(amd)+(release==null?0:release.Package().size));
             if(Exists(stage))throw new IOException("临时目录已存在 "+stage);
             Directory.CreateDirectory(stage);
@@ -347,7 +348,7 @@ partial class Setup {
         System.Threading.Mutex guard=null;
         try{
             Console.OutputEncoding=new UTF8Encoding(false);
-            Console.WriteLine("FrameWeave  v0.3.1 预览版   |   VaM 1.22   Windows x64");
+            Console.WriteLine("FrameWeave  v0.3.2 预览版   |   VaM 1.22   Windows x64");
             if(LegacyPlan.Embedded)Console.WriteLine("本地内置版  ·  安装和升级自动补齐 VamDlssNr 1.0.3。仅供本人使用，请勿上传。");
             if(args.Length>=2&&args[0]=="--network"){
                 ConfigureNetwork(args[1]);
@@ -444,6 +445,7 @@ partial class Setup {
             }else if(!File.Exists(Join(root,Store+"/active.txt"))&&File.Exists(Join(root,Store+"/ManualReShade/before.txt")))
                 Console.WriteLine("检测到手动安装。仅恢复 ReShade 原加载方式，不卸载 FrameWeave。");
             if(ui){
+                if(mode!="restore")Console.WriteLine("默认安装 XeSS 增强组件（dlssg-to-xefg Build 37），不自动切换帧生成引擎。");
                 if(mode!="restore")Console.WriteLine("含 Intel PresentMon 2.6.1 x64。仅在性能监控中选择实测时启动并请求管理员权限。");
                 if(mode=="upgrade")Console.WriteLine("更新插件和图形后端，保留现有配置及配套运行库。");
                 else if(mode!="restore")Console.WriteLine("将备份并替换图形组件和配置，停用 VamDlssNr。"+(offline?"从 Cache 读取运行库。":"运行库下载约 1.55 GB，AMD 另加 202 MB。"));

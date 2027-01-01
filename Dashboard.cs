@@ -173,7 +173,7 @@ public sealed partial class FrameWeave {
         ShowOriginal(false);
         if(sheet==null||sheet.parent!=canvas)sheet=Fill(canvas,"FrameWeave",0,0,W,H,Ink).rectTransform;
         if(body!=null){body.gameObject.SetActive(false);Destroy(body.gameObject);}
-        uiLabel=runtimeLabel=metrics=apiLabel=mixReadout=workSize=null;
+        uiLabel=runtimeLabel=metrics=apiLabel=mixReadout=workSize=paceLabel=null;
         Array.Clear(tinyCharts,0,3);
         homeFps=homeFpsNote=homeLow=homeLoad=homeState=homeUnit=null;
         slideThumb=null;fade=null;
@@ -338,7 +338,7 @@ public sealed partial class FrameWeave {
         Label(items[index],x+12,y,w-39,38,15,enabled?Paper:Dim,control:true,literal:true);
         Glyph(8,x+w-27,y+10,18,Soft);
     }
-    void Strip(string id,string[] choices,int value,int x,int y,int w,Action<int> change,bool enabled=true){
+    void Strip(string id,string[] choices,int value,int x,int y,int w,Action<int> change,bool enabled=true,int availableCount=int.MaxValue){
         Surface(id+"Strip",x,y,w,39,Track,9);
         for(int i=0;i<choices.Length;i++){
             int k=i,left=(w-4)*i/choices.Length,right=(w-4)*(i+1)/choices.Length;
@@ -347,9 +347,10 @@ public sealed partial class FrameWeave {
             bool outline=active&&w>300;
             if(outline)Fill(body,"ActiveBorder",x+4+left,y+4,right-left-4,31,0x765338).sprite=Rounded(6);
             int pad=outline?1:0;
-            var b=ButtonBase(id+i,x+4+left+pad,y+4+pad,right-left-4-pad*2,31-pad*2,delegate{Change(delegate{change(k);});},false,enabled,true);
+            bool selectable=enabled&&k<availableCount;
+            var b=ButtonBase(id+i,x+4+left+pad,y+4+pad,right-left-4-pad*2,31-pad*2,delegate{Change(delegate{change(k);});},false,selectable,true);
             b.color=ColorOf(active?Tint:Track);b.sprite=Rounded(6);
-            Label(choices[k],x+left+2,y,right-left,39,14,!enabled?Dim:active?Accent:Soft,active,true,true);
+            Label(choices[k],x+left+2,y,right-left,39,14,!selectable?Dim:active?Accent:Soft,active,true,true);
         }
     }
     void AdapterMenu(int x,int y,int w){
@@ -377,10 +378,17 @@ public sealed partial class FrameWeave {
     }
     void RateControl(int x,int y,int w){
         if(draft.Fg==1)Label("固定 2×",x,y,w,38,15,Soft);
-        else Strip("Rate",rates,draft.Rate-2,x,y,w,Rate);
+        else if(draft.Enhanced){
+            Drop("XeRate",new[]{"2×","3×","4×","5×","6×","自动 · 2–4×"},draft.XeTarget>0?5:draft.Rate-2,x,y,w,
+                delegate(int k){draft.Rate=k==5?2:k+2;draft.XeTarget=k==5?(draft.XeTarget>0?draft.XeTarget:120):0;},
+                true,delegate(int k){return k==5||k+2<=RateLimit(draft);});
+        }
+        else Strip("Rate",rates,draft.Rate-2,x,y,w,Rate,true,RateLimit(draft)-1);
     }
     void FramePreset(int x,int y,int w){
         if(draft.Fg==0)Drop("Preset",fgNames,draft.Preset,x,y,w,delegate(int i){draft.Preset=i;});
+        else if(draft.Fg==2)Drop("XeBackend",new[]{"原版","增强 · 实验"},draft.Enhanced?1:0,x,y,w,
+            delegate(int k){draft.ChooseXe(k==1);},true,delegate(int k){return k==0||!dx12&&DX.dlssgCommand!=null;});
         else Label("由引擎管理",x,y,w,38,15,Dim);
     }
     void ModuleSwitch(int i,int y){
@@ -479,11 +487,11 @@ public sealed partial class FrameWeave {
             Label(sections[i],311,y+27,83,30,17,Paper,true,control:true);
             Glyph(9,i==2?365:382,y+35,16,Dim);
             string sub=!on?"已关闭":i==1?(NativeDetail?"原生细节":WeaveCamera.RenderSize(Screen.height,Quality)+"p → "+Screen.height+"p"):
-                i==2?(draft.Fg==0?"DLSS-G":Routes.Engines[draft.Fg])+" · "+draft.Rate+"×":IsLegacyPage?"VamDlssNr 1.0.3":namesNR[draft.Adapter];
+                i==2?draft.XeTarget>0?"自动 · "+draft.XeTarget+" FPS":(draft.Fg==0?"DLSS-G":draft.FgName)+" · "+draft.Rate+"×":IsLegacyPage?"VamDlssNr 1.0.3":namesNR[draft.Adapter];
             Label(sub,311,y+55,117,25,13,Dim,literal:true);
             Label(i==1?"渲染引擎":i==2?"插帧引擎":"适配器",431,y+18,150,26,13,Soft);
             Label(i==1?"画质档位":i==2?"生成倍率":"基础风格",600,y+18,158,26,13,Soft);
-            Label(i==3?"处理顺序":i==1&&draft.Sr==1?"FSR 版本":"模型预设",809,y+18,154,26,13,Soft);
+            Label(i==3?"处理顺序":i==2&&draft.Fg==2?"XeSS 后端":i==1&&draft.Sr==1?"FSR 版本":"模型预设",809,y+18,154,26,13,Soft);
             int row=y+46;
             if(i<3)Engine(i==1,431,row,157,false);
             if(i==1){PickQuality(600,row,197);Model(809,row,157);}
@@ -516,10 +524,10 @@ public sealed partial class FrameWeave {
     void DrawEngineDetail(bool sr){
         Surface("Engine",241,84,808,75);
         Label(sr?"超分辨率":"帧生成",260,95,160,31,17,Paper,true,control:true);
-        bool fgLive=session.LiveFgRoute&&session.Fg==0&&draft.Fg==0;
+        bool fgLive=session.CanSwitchFg(draft);
         Timing(sr?LiveText:fgLive?AfterText:RestartText,sr?336:319,102);
         string live=sr?(!srOn.Value?"已关闭":NativeDetail?"原生细节":SrLabel()+(session.Sr==0?"   ·   模型 "+Routes.Models[session.Model]:"")):
-            (!session.EnableFg?"已关闭":Routes.Engines[session.Fg]+"   "+session.Rate+"×"+(session.Fg==0?"   ·   "+fgNames[session.Preset]:""));
+            (!session.EnableFg?"已关闭":session.Enhanced&&!xeLoaded?"XeSS 增强未加载":session.FgName+"   "+session.RateLabel+(session.Fg==0?"   ·   "+fgNames[session.Preset]:""));
         Label("当前运行    "+live,260,123,655,24,13,Dim,literal:true);
         ModuleSwitch(sr?1:2,100);
         Surface("Settings",241,174,808,289);
@@ -531,32 +539,48 @@ public sealed partial class FrameWeave {
             DetailLabel(draft.Sr==1?"FSR 版本":"模型预设",draft.Sr==1?radeon??"FSR 4 需要 RX 6000 或更新显卡":
                 draft.Sr!=0?"仅 DLSS 可手动选择":"手动选择模型将关闭 INT8 加速。",335,draft.Sr==2?"":session.CanChangeModel(draft)?AfterText:RestartText);
             Model(627,335,361);
-            bool allow=supported&&draft.Sr==0&&draft.Fg!=1;
-            DetailLabel("DLSS INT8 加速",!supported?"当前显卡不可用，限 RTX 20 / 30":allow?"需要重新加载模型。":"需 DLSS 超分且未选择 FSR 插帧",407,RestartText);
+            bool allow=supported&&draft.Sr==0&&draft.Fg!=1&&!draft.Enhanced;
+            DetailLabel("DLSS INT8 加速",!supported?"当前显卡不可用，限 RTX 20 / 30":draft.Enhanced?"XeSS 增强会停用 SM86 加速。":allow?"需要重新加载模型。":"需 DLSS 超分且未选择 FSR 插帧",407,RestartText);
             var options=new string[Routes.Labels.Length];
             for(int j=0;j<options.Length;j++)options[j]=Int8Label(j);
             Drop("INT8Menu",options,draft.Int8,627,407,361,draft.ChooseInt8,allow||draft.Int8!=0,delegate(int k){return allow||k==0;});
             hint=draft.Fsr4?"FSR 4 实验功能，重启后选择模型，不支持时优先回退 FSR 3。":draft.Sr==2?"首次加载 XeSS 需要构建着色器。":
                 draft.Sr==1?"FSR 3.1 使用当前图形接口。":NativeDetail?"原生细节沿用游戏 MSAA，并暂停抖动和锐化。":"自动模型按档位请求。超级性能用 L，性能用 M，其他档位用 K。";
         }else{
-            bool change=session.LiveRate&&session.Fg==0&&draft.Fg==0;
-            DetailLabel("生成倍率",draft.Fg==1?"FSR 只支持 2×":change?"切换期间请保持前台。":"下次启动时使用所选倍率。",263,draft.Fg==1?"":change?AfterText:RestartText);
+            bool change=session.CanSetRate(draft);
+            DetailLabel("生成倍率",draft.Fg==1?"FSR 只支持 2×":change?
+                (session.LiveXe?"最高 "+RateLimit(draft)+"×，切换时请保持前台。":"切换期间请保持前台。"):
+                "下次启动时使用所选倍率。",263,draft.Fg==1?"":change?AfterText:RestartText);
             RateControl(627,263,361);
-            DetailLabel("帧生成预设","切换预设需要重新初始化。",335,draft.Fg==0?RestartText:"");
+            if(draft.Fg==2)DetailLabel("XeSS 后端","增强版通过 dlssg-to-xefg 运行。",335,RestartText);
+            else DetailLabel("帧生成预设","切换预设需要重新初始化。",335,draft.Fg==0?RestartText:"");
             if(draft.Fg==0)Strip("Preset",fgNames,draft.Preset,627,335,361,delegate(int i){draft.Preset=i;});
             else FramePreset(627,335,361);
+            if(draft.Enhanced){
+                DetailLabel("自动倍率目标",draft.XeTarget>0?"按基础帧率选倍率，不限制帧率。":"生成倍率选「自动」后可设置。",407,draft.XeTarget>0?(change?AfterText:RestartText):"");
+                if(draft.XeTarget==0)Label("固定倍率",627,407,361,38,15,Dim);
+                else Strip("XeTarget",Array.ConvertAll(Routes.XeTargets,delegate(int n){return n.ToString();}),
+                    Array.IndexOf(Routes.XeTargets,draft.XeTarget),627,407,361,delegate(int k){draft.XeTarget=Routes.XeTargets[k];});
+                hint=draft.XeTarget>0?"自动在 2× 到 4× 间逐档调整。加载、失焦或 PresentMon 实测时暂缓切换。":
+                    fgLive?"固定倍率、自动倍率、暂停和恢复均可应用后生效。增强版会停用 SM86 和 DLSS INT8。":
+                    session.Enhanced&&session.LiveRate?"旧后端只支持固定 2× 到 4× 互切。请更新 winmm.dll。":
+                    "首次加载增强版需要保存并重启。增强版会停用 SM86 和 DLSS INT8。";
+            }else{
             DetailLabel("UI 分离",AutoB?"运行中的 B 预设要求自动补层":"实验功能，分离加载框和左下角菜单",407,"");
             uiLabel=Key("ToggleUI",UiSplitLabel(),790,407,238,38,delegate{Change(delegate{
                 if(AutoB){notice="B 预设需要无界面画面与 UI 图层。使用 ReShade 时建议改用 A 或 C。";return;}
                 uiSplit.Value=!uiSplit.Value;Persist();
                 notice=WantsUi?"仅分离加载框和左下角菜单。使用 ReShade 时自动回退。":"已关闭手动分离，B 预设运行时仍会补层。";
             });},WantsUi,!dx12&&draft.Fg==0&&DX.uiStatus!=null,14);
-            hint=draft.Fg==1?"FSR 插帧生效后会暂停 dlssg_sm86 和 INT8。":draft.Fg==2?"XeSS 实际倍率取决于显卡与刷新率。":
+            hint=draft.Fg==1?"FSR 插帧生效后会暂停 dlssg_sm86 和 INT8。":draft.Fg==2?
+                (fgLive?"原版可暂停、恢复和切换支持的倍率。请保持前台，等待输出确认。":"首次加载原版或更换后端需要保存并重启。"):
                 fgLive?"已加载 DLSS-G，暂停和恢复可在应用后生效。":"启动游戏时未加载帧生成，本次开启需要保存并重启。";
+            }
         }
-        Glyph(14,241,492,18,Accent);
-        Label(hint,269,474,779,54,14,Soft,literal:true);
-        metrics=Label(Status(),261,549,758,37,14,Soft,literal:true);
+        if(!sr)DrawPacing();
+        Glyph(14,241,sr?492:583,18,Accent);
+        Label(hint,269,sr?474:573,779,sr?54:38,14,Soft,literal:true);
+        metrics=Label(Status(),261,sr?549:607,758,37,14,Soft,literal:true);
         Footer("设置已保存");
     }
     void Modal(int x,int y,int w,int h,string title){
@@ -595,9 +619,9 @@ public sealed partial class FrameWeave {
         add("超分模型",Routes.Models[p.Model],Routes.Models[d.Model],session.CanChangeModel(d)?AfterText:RestartText);
         add("FSR 版本",p.Fsr4?"4":"3.1",d.Fsr4?"4":"3.1",RestartText);
         add("INT8",Routes.Modes[p.Int8],Routes.Modes[d.Int8],RestartText);
-        add("帧生成",p.EnableFg?"开":"关",d.EnableFg?"开":"关",session.CanToggleFg(d)?AfterText:RestartText);
-        add("插帧引擎",(p.AutoFg?"自动 · ":"")+Routes.Engines[p.Fg],(d.AutoFg?"自动 · ":"")+Routes.Engines[d.Fg],p.Fg==d.Fg?AfterText:RestartText);
-        add("生成倍率",p.Rate+"×",d.Rate+"×",session.CanChangeRate(d)?AfterText:RestartText);
+        add("帧生成",p.EnableFg?"开":"关",d.EnableFg?"开":"关",session.CanSwitchFg(d)?AfterText:RestartText);
+        add("插帧引擎",(p.AutoFg?"自动 · ":"")+p.FgName,(d.AutoFg?"自动 · ":"")+d.FgName,p.FgName==d.FgName?AfterText:RestartText);
+        add("生成倍率",p.RateLabel,d.RateLabel,session.CanSetRate(d)?AfterText:RestartText);
         add("帧生成预设",fgNames[p.Preset],fgNames[d.Preset],RestartText);
         add("NR 适配器",namesNR[p.Adapter],namesNR[d.Adapter],session.Adapter==d.Adapter?LiveText:RestartText);
         if(!p.Legacy.Same(d.Legacy))lines.Add(new[]{"旧版 NR","分区或风格参数已修改",d.Adapter==3&&session.Adapter==3?LiveText:AfterText});
@@ -625,25 +649,29 @@ public sealed partial class FrameWeave {
         return Label(ValueText(id),x+1,y,w-2,35,15,enabled?Paper:Dim,false,true,true);
     }
     void DrawNumber(string id){
-        int x=(PanelWidth-332)/2;
         var f=N.Find(id);var model=N;
+        NumberEditor(f.Title,f.Min+" – "+f.Max+(id=="Softness"?" 像素":" %")+(f.Min<0?"    −1 为跟随":""),
+            model[id],f.Min,f.Max,delegate(int n){model[id]=n;});
+    }
+    void NumberEditor(string title,string range,int current,int min,int max,Action<int> set){
+        int x=(PanelWidth-332)/2;
         var shade=ButtonBase("Dismiss",0,0,PanelWidth,H,delegate{popup=null;Draw();},false,true,true);
         shade.color=new Color(0,0,0,.66f);
         Fill(body,"Editor",x,239,332,235,Card);
-        Label(f.Title,x+19,253,290,36,18,Paper,true);
-        Label(f.Min+" – "+f.Max+(id=="Softness"?" 像素":" %")+(f.Min<0?"    −1 为跟随":""),x+19,290,290,24,14,Soft);
+        Label(title,x+19,253,290,36,18,Paper,true);
+        Label(range,x+19,290,290,24,14,Soft);
         var bg=Fill(body,"Number",x+19,325,294,52,Track);
         var field=bg.gameObject.AddComponent<InputField>();
         var txt=Label("",0,0,270,52,21,Paper,literal:true);
         txt.rectTransform.SetParent(bg.transform,false);txt.rectTransform.anchoredPosition=new Vector2(12,0);
         txt.resizeTextForBestFit=false;txt.horizontalOverflow=HorizontalWrapMode.Overflow;
         field.targetGraphic=bg;field.textComponent=txt;field.characterLimit=4;
-        field.contentType=InputField.ContentType.IntegerNumber;field.text=model[id].ToString();
+        field.contentType=InputField.ContentType.IntegerNumber;field.text=current.ToString();
         var error=Label("",x+21,379,288,26,14,Accent);
         Action commit=delegate{
             int n;
-            if(!int.TryParse(field.text,out n)||n<f.Min||n>f.Max){error.text="请输入范围内的整数";field.ActivateInputField();return;}
-            popup=null;Change(delegate{model[id]=n;});
+            if(!int.TryParse(field.text,out n)||n<min||n>max){error.text="请输入范围内的整数";field.ActivateInputField();return;}
+            popup=null;Change(delegate{set(n);});
         };
         Key("CancelNumber","取消",x+19,410,140,42,delegate{popup=null;Draw();});
         Key("ConfirmNumber","确认",x+173,410,140,42,commit,true);

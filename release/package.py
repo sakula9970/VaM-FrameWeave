@@ -6,7 +6,7 @@ local=Path(sys.argv[3]) if len(sys.argv)==4 else None
 if len(sys.argv)>4:raise ValueError('Expected backend, PresentMon and optional private source directory')
 if local:out=out/'local-only'
 out.mkdir(parents=True,exist_ok=True)
-name='FrameWeave-0.3.1-preview-Win64'
+name='FrameWeave-0.3.2-preview-Win64'
 if local:name=name.replace('-Win64','-LocalOnly-NR103-Win64')
 def hash256(b):return hashlib.sha256(b).hexdigest()
 src=(here/'Setup.cs').read_text(encoding='utf8')
@@ -15,17 +15,17 @@ for url,size,digest in re.findall(r'"([^"\n]+/releases/download/[^|]+)\|(\d+)\|(
     base,tag,file=url.rsplit('/',2)
     links.append(f'<li><a href="https://github.com/{base.replace("/download","/tag")}/{tag}">{base.split("/")[1]} {tag}</a>　<a href="https://github.com/{url}">{file}</a>　{int(size)/1e6:.1f} MB<br>SHA-256 <code>{digest}</code></li>')
 assert len(links)==4
-guide=(here/'Guide.html').read_text(encoding='utf8').replace('{{PACKAGES}}',''.join(links))
-if local:
-    guide=guide.replace('<main>','<main><aside><b>本地内置版，限本人使用，请勿上传。</b>安装或升级时自动补齐 VamDlssNr 1.0.3 四个文件，已安装用户可直接选 10。下文选择本地原包的步骤仅适用于公开版。</aside>')
-for image in ('Panel.png','../docs/images/legacy-nr.png','../docs/images/monitor.png'):
-    encoded=base64.b64encode((here/image).read_bytes()).decode('ascii')
+guide_dir=here/'local-guide' if local else here
+guide=(guide_dir/'Guide.html').read_text(encoding='utf8').replace('{{PACKAGES}}',''.join(links))
+images=('style.png','regions.png','order.png') if local else ('Panel.png','../docs/images/legacy-nr.png','../docs/images/monitor.png')
+for image in images:
+    encoded=base64.b64encode((guide_dir/image).read_bytes()).decode('ascii')
     guide=guide.replace(f'src="{image}"',f'src="data:image/png;base64,{encoded}"')
 if re.search(r'<img\b[^>]*src="(?!data:image/png;base64,)', guide):
     raise RuntimeError('Missing inline illustration in offline guide')
 for title in ('使用教程','Guide-zh-CN'):
-    (out/f'FrameWeave-0.3.1-preview-{title}.html').write_bytes(guide.encode('utf8'))
-start="""FrameWeave v0.3.1 预览版 · Windows 64 位
+    (out/f'FrameWeave-0.3.2-preview-{title}.html').write_bytes(guide.encode('utf8'))
+start="""FrameWeave v0.3.2 预览版 · Windows 64 位
 请先解压整个文件夹，打开“使用教程.html”查看图文教程和第三方组件说明。
 
 1. 先安装 BepInEx 5 x64，确认 VaM 1.22 能以桌面模式启动，再退出游戏。
@@ -58,12 +58,13 @@ F10 → 性能监控 → 开始监控。仅点击「实测 30 秒」时启动 Pr
 build=here.parent/'.build'
 setup=here/'work'/('local-only' if local else '')/'Setup.exe'
 if local:
-    start='本地内置版，仅供本人使用，请勿上传。\n安装或升级自动补齐旧版 NR 全部 4 个组件，保留原设置。已安装 FrameWeave 的用户可直接选 10 补齐组件。\n\n'+start
-    start=start.replace('从本地导入 VamDlssNr 1.0.3。先安装 FrameWeave，再选择原版 7z 或解压后的 VamDlssNrPlugin.dll。','从安装器补齐旧版 NR，无需选择原包。')
-    start=start.replace('可选的旧版 NR 需本机已有 VamDlssNr 1.0.3 匹配组件','已内置 VamDlssNr 1.0.3 匹配组件')
-    start=start.replace('请保留原始分发 ZIP，分享时不要包含 Cache、游戏文件或个人设置。','本地内置版请勿分享。')
+    start=(guide_dir/'Start.txt').read_text(encoding='utf8')
+start+="\nXeSS 增强帧生成（实验）\n新版 Setup.exe 默认安装 dlssg-to-xefg Build 37，保留已有帧生成引擎。已有完整安装可运行新版安装器选 6，沿用原依赖包。旧安装器的在线更新不会补装此组件。\n选择 F10 → 帧生成 → XeSS → XeSS 后端 → 增强 · 实验，打开帧生成，点击“应用并保存”并重启 VaM。回到“原版”或切换其他引擎也要重启。\n启动时已加载 XeSS 帧生成，原版和增强版都可以用总开关暂停或恢复。选择倍率后点“应用并保存”，让 VaM 保持前台，等面板确认输出。原版按运行库上限开放档位，增强版最高可选 6×。在关闭状态退出游戏，下次再开启仍需重启。\n增强版支持在固定倍率和自动倍率之间切换。自动模式按基础帧率在 2× 到 4× 之间调节，目标可选 90、120、144、165 或 240 FPS。目标值不限制帧率，也不保证达到。\n桌面 DX11 使用 DX12 桥接。增强模式会停用 SM86 和 DLSS INT8。AMD、Intel 显卡尚待实机验证。\n"
+start+="\n限制帧率与恢复原生直出\n桌面 DX11 下，按 F10 → 帧生成，选择「目标输出帧率」，再打开「动态基础帧限制」。默认关闭。固定倍率确认后，目标 120 FPS 配合 3× 插帧会把游戏基础帧上限设为 40 FPS。垂直同步或 XeSS 自动倍率开启时暂停限帧。\n想恢复原生直出，关闭超分、帧生成、NR，再关闭 RCAS 或「超分关闭时也锐化」。等暂停确认后，在「桌面输出相机」页查看「原生直出 · 未采集画面」。暂停插帧会保留呈现链。要对照未加载插帧的性能，请关闭插帧、保存并重启 VaM。\n"
 files={'先读我.txt':start.replace('\n','\r\n').encode('utf-8-sig'),'使用教程.html':guide.encode(),'Setup.exe':setup.read_bytes()}
 if local:
+    (out/'FrameWeave-0.3.2-preview-内置版安装教程.html').write_bytes(files['使用教程.html'])
+    (out/'FrameWeave-0.3.2-preview-内置版快速入门.txt').write_bytes(files['先读我.txt'])
     pins=(here.parent/'LegacyFiles.cs').read_text(encoding='utf8')
     for i,(key,file) in enumerate([('Bundle','vamdlssnr'),('Tracker','VamDlssNrPlugin.dll'),('Model','ngx/nvngx_dlssnr.dll'),('Engine','nvngx.dll/VamDlssNr.dll')]):
         data=(local/file).read_bytes()
@@ -71,17 +72,43 @@ if local:
             raise RuntimeError('Missing or invalid local component: '+file)
 elif b'LegacyNR.0' in files['Setup.exe'] or len(files['Setup.exe'])>64*1024*1024:
     raise RuntimeError('Unexpected resources in public installer')
+# Include the matching source for the unmodified provider embedded in Setup.
+xe_source=(build/'dlssg-to-xefg-37-source.zip').read_bytes()
+if hash256(xe_source)!='ea7ff0b19222bfbb6bc7549be6811af1879470272be26c50246ef743fa455c13':
+    raise RuntimeError('Unrecognized dlssg-to-xefg Build 37 source')
+files['Source/ThirdParty/dlssg-to-xefg-37-source.zip']=xe_source
+with zipfile.ZipFile(build/'dlssg-to-xefg-37-source.zip') as z:
+    if z.testzip() or z.comment!=b'5ce02161d077cecb043b6e3ad1a4838216dab55f':
+        raise RuntimeError('Expected original Build 37 source')
+    files['Source/ThirdParty/dlssg-to-xefg-LICENSE.txt']=z.read('dlssg-to-xefg-build-37/LICENSE')
+if b'dlssg-to-xefg-37.zip' not in files['Setup.exe']:
+    raise RuntimeError('Missing XeSS FG provider')
 nr_guide=(here.parent/'docs/nr-guide.md').read_text(encoding='utf8')
+if local:
+    # Keep the shared tuning reference, but use the embedded installer's instructions.
+    begin=nr_guide.index('### 本地组件')
+    end=nr_guide.index('## 新版 NVIDIA NR',begin)
+    nr_guide=nr_guide[:begin]+r"""内置版如何补齐组件
+
+安装或升级会自动补齐 VamDlssNr 1.0.3 的四个组件，无需另装旧插件。
+若提示缺少组件，请退出游戏，打开本地内置版 Setup.exe，选 10，再选 VaM.exe。
+如果四个组件已通过核验，直接启动游戏即可。文件不匹配时，先备份并移出报错的文件再试。
+组件保存在 BepInEx\config\FrameWeave\LegacyNR 下。请勿把它们放回 plugins。
+
+"""+nr_guide[end:]
 nr_txt=re.sub(r'^#{1,2} ','',nr_guide.replace('**',''),flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
 files['DLSS-NR设置指南.txt']=nr_txt
 (out/'DLSS-NR设置指南.txt').write_bytes(nr_txt)
 monitor=(here.parent/'docs/performance-monitor.md').read_text(encoding='utf8')
 files['性能监控指南.txt']=re.sub(r'^#{1,2} ','',monitor,flags=re.M).replace('\n','\r\n').encode('utf-8-sig')
-for pattern in ('release/LegacyImport.cs','release/test_legacy_import.py','docs/release-v0.3.0-preview.md','docs/performance-monitor.md','docs/presentation.md','tests/MonitorTests.cs','release/PresentMon-LICENSE.txt','backend/*.h','backend/*.py','backend/*.cpp','backend/*.md','*.cs','*.h','native.cpp',
+for pattern in ('release/LegacyImport.cs','release/test_legacy_import.py','docs/release-v0.3.0-preview.md','docs/performance-monitor.md','docs/presentation.md','tests/MonitorTests.cs','tests/PacingTests.cs','release/PresentMon-LICENSE.txt','backend/*.h','backend/*.py','backend/*.cpp','backend/*.md','*.cs','*.h','native.cpp',
                 'LICENSE','THIRD_PARTY.md','README.md','GLOSSARY.md','docs/roadmap.md','docs/adr/*.md','docs/images/*.png','docs/release-v0.2.9-preview.md','OptiScaler.ini','build.ps1','test-settings.ps1',
-                'release/Setup.cs','release/GpuCheck.cs','release/GpuProbe.cpp','release/ProbeNR.sha256','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/test_presentmon.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.3.1-preview.md','docs/benchmarks.md'):
+                'release/Setup.cs','release/GpuCheck.cs','release/GpuProbe.cpp','release/ProbeNR.sha256','release/Updates.cs','release/ReShade.cs','release/InstallIO.cs','release/test_install_io.py','release/test_presentmon.py','release/ReShadeVersions.txt','release/VerifyUpdate.cs','release/test_reshade.py','release/package.py','release/Guide.html','release/Panel.png','docs/nr-guide.md','docs/live-preview.md','docs/camera-follow.md','docs/release-v0.3.1-preview.md','docs/release-v0.3.2-preview.md','docs/benchmarks.md'):
     for path in here.parent.glob(pattern):
         files['Source/'+path.relative_to(here.parent).as_posix()]=path.read_bytes()
+if local:
+    for file in ('Guide.html','Start.txt',*images):
+        files['Source/release/local-guide/'+file]=(guide_dir/file).read_bytes()
 # Fixed update layout for installers that already have the v1 dependencies.
 backend=Path(sys.argv[1]) if len(sys.argv)>1 else build/'LiveBackend/OptiScaler.dll'
 present=Path(sys.argv[2]) if len(sys.argv)>2 else build/'PresentMon.exe'

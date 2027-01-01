@@ -26,6 +26,7 @@ public sealed partial class FrameWeave {
     }
     void OnApplicationFocus(bool active){
         windowNext=0;
+        if(!active)ReleasePacing("游戏窗口失焦");
         if(!active)ShowOriginal(false);
         if(!active&&profiling)InvalidateSample("窗口失焦");
         if(active||windowMode==null)return;
@@ -35,8 +36,8 @@ public sealed partial class FrameWeave {
         if(!windowResume.Value&&windowMode.Value!=0)windowPaused=true;
         if(windowMode.Value!=2||windowRelease.Value||windowPaused)desktop.Unpin();
     }
-    void OnDisable(){StopMonitor();ReleasePresentation();}
-    void OnDestroy(){ReleasePresentation();}
+    void OnDisable(){StopCapture();cameraRefresh=true;ReleasePacing(null);StopMonitor();ReleasePresentation();}
+    void OnDestroy(){ReleasePacing(null);ReleasePresentation();}
     void ReleasePresentation(){
         desktop.Restore();
         windowNext=0;

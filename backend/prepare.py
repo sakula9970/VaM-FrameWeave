@@ -30,6 +30,9 @@ HRESULT FGHooks::FGPresent("""),
       for stage,line in [(0,'        fg->Present();'),
                          (2,'        StreamlineProxy::ReflexSleep()(*localToken);'),
                          (3,'        FrameLimit::sleep(fg != nullptr ? fg->IsActive() && !fg->IsPaused() : false);')]]])
+edit('framegen/xefg/XeFG_Dx12.cpp','e25b5e754eb5931ac2386258d61956b11aaa5063cfb171d66a211436ceda284e',[
+    ('#include <magic_enum.hpp>', '#include <magic_enum.hpp>\nnamespace FrameWeaveFG { void ConsumeXe(int, bool); }'),
+    ('    // If FG Enabled from menu','    FrameWeaveFG::ConsumeXe(_maxInterpolationCount, XeFGProxy::SetNumInterpolatedFrames() != nullptr);\n\n    // If FG Enabled from menu')])
 edit('framegen/dlssg/DLSSG_Dx12.cpp','59902ddcced142780b5aa2f74cbbabca45b591141b77c43622b9220ba9d52d8f',[
     ('#include <magic_enum.hpp>', '#include <magic_enum.hpp>\n#include "LiveDlssg.h"\nnamespace FrameWeaveUI { extern thread_local bool fencedTags; }'),
     ('resourceTag.lifecycle = fResource->validity == FG_ResourceValidity::UntilPresent',
@@ -55,7 +58,8 @@ edit('with_dx12/dx11_with_dx12_sc.cpp','b81d3e2819d62b13674e20c8590ee3db202c7baa
         FrameWeaveBridge::SampleOutput(_fgSwapChain, result);
     FrameWeaveUI::recompose = false;
     FrameWeaveUI::Presented(SUCCEEDED(result) ? presentQueue : nullptr);
-    asyncBridge.Presented(this);'''),
+    asyncBridge.Presented(this);
+    asyncBridge.RetireInputs(this,_fg,weaveAsync && frameCopied && result==S_OK);'''),
     # Unity's DX11 discard chain has one game buffer. Keep its externally visible
     # index at zero, but rotate two independent, fenced transport slots internally.
     ('    return _currentFakeIndex;', '    return _bufferCount==1 ? 0 : _currentFakeIndex;'),
@@ -107,8 +111,26 @@ edit('inputs/FG/Upscaler_Inputs_Dx11wDx12.cpp','29cced7957084f22c78fe5205bc63b21
     ('using namespace OptiMath;', """using namespace OptiMath;
 namespace FrameWeaveAsync {
     bool BeforeWrite(UINT);
-    bool Tag(const Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C&, ID3D12CommandQueue*);
+    bool CanDeferInputSync();
+    bool Tag(const Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C&, ID3D12CommandQueue*, bool);
 }"""),
+    ('static Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C FgResourceCache = {};',
+     """static Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C FgResourceCache = {};
+namespace FrameWeaveAsync {
+    Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C& DedicatedInputs() { return FgResourceCache; }
+}"""),
+    ('NVSDK_NGX_Parameter* parameters, UINT64 frameKey)',
+     'NVSDK_NGX_Parameter* parameters, UINT64 frameKey, bool deferSync)'),
+    ('frameKey, dontUseNtShared, false, true);',
+     'frameKey, dontUseNtShared, false, !deferSync);'),
+    ('    const Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C* cache = &FgResourceCache;',
+     """    // Only the dedicated native FG cache contains just depth and motion.
+    // SR and NR may use interop resources before the FG tags are submitted.
+    const bool deferSync = feature->GetUpscalerType()==Upscaler::Reset &&
+        FrameWeaveAsync::CanDeferInputSync();
+    const Dx11WithDx12::D3D11_UPSCALER_RESOURCE_CACHE_C* cache = &FgResourceCache;"""),
+    ('PrepareFgResourceCache(InParameters, Dx11WithDx12::NextUpscalerFrameId())',
+     'PrepareFgResourceCache(InParameters, Dx11WithDx12::NextUpscalerFrameId(), deferSync)'),
     ('    // Next slot, the previous ones can still be in use by FG',
      """    if (!FrameWeaveAsync::BeforeWrite(FgResourceCache.FrameIndex+1)) return false;
     // Next slot, the previous ones can still be in use by FG"""),
@@ -116,7 +138,14 @@ namespace FrameWeaveAsync {
     const bool weaveDirect = cache==&FgResourceCache && feature->GetUpscalerType()==Upscaler::Reset &&
         State::Instance().activeFgOutput==FGOutput::DLSSG && !fg->IsPaused() &&
         fg->GetIndexWillBeDispatched()==frameIndex && !Config::Instance()->FGEnableDepthScale.value_or_default() &&
-        FrameWeaveAsync::Tag(*cache,fg->GetCommandQueue());"""),
+        FrameWeaveAsync::Tag(*cache,fg->GetCommandQueue(),deferSync);
+    // EvaluateState can change the route or invalidate direct tags. Restore
+    // the ordinary interop dependency before any fallback access.
+    if (deferSync && cache==&FgResourceCache && !weaveDirect && !Dx11WithDx12::SyncDx11ToDx12())
+    {
+        LOG_ERROR("FrameWeave FG input sync failed");
+        return;
+    }"""),
     *[(prefix+'setResource.validity = FG_ResourceValidity::ValidNow;',
        prefix+'setResource.validity = weaveDirect ? FG_ResourceValidity::UntilPresent : FG_ResourceValidity::ValidNow;')
       for prefix in ('\n        ','\n            ')]])
@@ -276,5 +305,5 @@ edit('upscalers/IFeature_Dx12.cpp','c6efe7142a437ea74065143122fa0135a0c2542e5166
     ('    const bool nrBeforeUpscale =', '    const bool nrBeforeUpscale = upscaler!=Upscaler::Reset &&')])
 for path, source in changes.items():
     path.write_text(source, encoding='utf-8', newline='\n')
-for rel in ['framegen/dlssg/LiveDlssg.h','BootGuard.h','BootVaM.h','FsrVersion.h','FrameWeaveUI.h','BridgeAsync.h','BridgeStats.h','LiveNr.h','NativeInput.h']:
+for rel in ['framegen/dlssg/LiveDlssg.h','BootGuard.h','BootVaM.h','FsrVersion.h','FrameWeaveUI.h','BridgeAsync.h','InputRetirement.h','BridgeStats.h','LiveNr.h','NativeInput.h']:
     (base/rel).write_bytes(Path(__file__).with_name(Path(rel).name).read_bytes())

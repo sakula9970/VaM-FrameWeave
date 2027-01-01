@@ -17,7 +17,8 @@ internal static class DX {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]internal static extern IntPtr GetModuleHandleW(string name);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate int DlssgCommand(int operation);
-    internal static DlssgCommand dlssgCommand,fsrVersion,uiStatus,bridgeStats,timing;
+    internal static DlssgCommand dlssgCommand,xeCommand,fsrVersion,uiStatus,bridgeStats,timing;
+    internal static bool extendedRate;
     internal delegate void OutputSample(out long time,out uint count,out uint epoch);
     internal static OutputSample outputSample;
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -134,8 +135,13 @@ internal static class DX {
         }
         if(opti!=IntPtr.Zero && GetProcAddress(opti,"FrameWeaveFsrV1")!=IntPtr.Zero)
             fsrVersion=Export<DlssgCommand>(opti,"FrameWeaveFsrV1");
-        if(!requireUnityLoad && opti!=IntPtr.Zero && GetProcAddress(opti,"FrameWeaveDlssgV1")!=IntPtr.Zero)
-            dlssgCommand=Export<DlssgCommand>(opti,"FrameWeaveDlssgV1");
+        if(!requireUnityLoad&&opti!=IntPtr.Zero){
+            extendedRate=GetProcAddress(opti,"FrameWeaveDlssgV2")!=IntPtr.Zero;
+            if(extendedRate||GetProcAddress(opti,"FrameWeaveDlssgV1")!=IntPtr.Zero)
+                dlssgCommand=Export<DlssgCommand>(opti,extendedRate?"FrameWeaveDlssgV2":"FrameWeaveDlssgV1");
+            if(outputSample!=null&&GetProcAddress(opti,"FrameWeaveXeFGV1")!=IntPtr.Zero)
+                xeCommand=Export<DlssgCommand>(opti,"FrameWeaveXeFGV1");
+        }
     }
 }
 public sealed class WeavePresent:MonoBehaviour{
@@ -360,7 +366,7 @@ public sealed class WeaveCamera:MonoBehaviour{
     }
     bool hasDepth,hasMotion;
     int effectCount;
-    Camera cam,presenter;
+    Camera cam,presenter,originalOutput;
     WeavePresent display;
     RenderTexture scene,color,mv,z,up,sharp;
     DX.Frame frame;
@@ -371,6 +377,8 @@ public sealed class WeaveCamera:MonoBehaviour{
     float lastFov;
     void OnApplicationFocus(bool focused){if(focused)checkTargets=true;}
     bool direct,sharpOnly,profileFrame,cameraInputs;
+    int lastDirectFrame=-1,firstDirectFrame;
+    float directSince;
     bool NativeFg {get{return direct&&nativeInput&&!sharpOnly&&owner.Dlssg&&!owner.LegacyActive&&!owner.NvidiaNr&&owner.Strength<=0;}}
     static bool Lost(RenderTexture tex){return !tex||!tex.IsCreated();}
     bool TargetsLost(){
@@ -521,7 +529,7 @@ public sealed class WeaveCamera:MonoBehaviour{
     internal void Attach(FrameWeave plugin){
         owner=plugin;
         nextCheck=0;lastBuffers=-1;failures=0;reset=3;
-        submittedFrame=-1;hasDepth=hasMotion=false;uiFailed=false;
+        submittedFrame=lastDirectFrame=-1;hasDepth=hasMotion=false;uiFailed=false;
         if(display)display.image=null;
         enabled=true;
         // Unity builds the camera list before OnPreCull. Include the presenter
@@ -535,7 +543,7 @@ public sealed class WeaveCamera:MonoBehaviour{
                 // Prime the matching color target without applying jitter early.
                 if(owner.Quality>=0&&owner.Quality<5&&Screen.width>0&&Screen.height>0&&!cam.targetTexture){
                     EnsureTargets(Screen.width,Screen.height,owner.Quality);
-                    cam.targetTexture=scene;redirected=true;
+                    Redirect();
                 }
             }catch(Exception ex){Fail(ex);}
         }
@@ -548,6 +556,54 @@ public sealed class WeaveCamera:MonoBehaviour{
     void ReleaseDepth(){
         if(cam&&requestedMode!=DepthTextureMode.None)cam.depthTextureMode&=~requestedMode;
         requestedMode=DepthTextureMode.None;
+    }
+    void Redirect(){
+        // In VaM's Unity player, setting targetTexture to null does not restore
+        // the initial display buffers even though the getter returns null.
+        // Save the untouched output once, before the first redirect.
+        if(finalColor&&!originalOutput&&!cam.targetTexture&&!cam.stereoEnabled){
+            var go=new GameObject("FrameWeave • Display state");
+            go.SetActive(false);
+            go.transform.SetParent(cam.transform,false);
+            originalOutput=go.AddComponent<Camera>();
+            originalOutput.enabled=false;
+            originalOutput.CopyFrom(cam);
+        }
+        cam.targetTexture=scene;redirected=true;
+    }
+    void RestoreDisplay(){
+        var state=originalOutput;
+        originalOutput=null;
+        if(!state)return;
+        try{
+            // Leave custom outputs, command buffers and custom camera matrices alone.
+            if(!cam||cam.targetTexture||cam.stereoEnabled||cam.commandBufferCount!=0||
+               cam.targetDisplay!=state.targetDisplay||cam.cameraType!=state.cameraType||
+               cam.rect!=state.rect||cam.stereoTargetEye!=state.stereoTargetEye)return;
+            // CopyFrom also copies the lens and culling settings. Carry live
+            // changes back to the snapshot without touching its buffer binding.
+            state.nearClipPlane=cam.nearClipPlane;state.farClipPlane=cam.farClipPlane;
+            state.fieldOfView=cam.fieldOfView;state.orthographic=cam.orthographic;
+            state.orthographicSize=cam.orthographicSize;
+            state.depth=cam.depth;state.depthTextureMode=cam.depthTextureMode;
+            state.clearFlags=cam.clearFlags;state.backgroundColor=cam.backgroundColor;
+            state.cullingMask=cam.cullingMask;state.eventMask=cam.eventMask;
+            state.layerCullDistances=cam.layerCullDistances;state.layerCullSpherical=cam.layerCullSpherical;
+            state.useOcclusionCulling=cam.useOcclusionCulling;
+            state.allowHDR=cam.allowHDR;state.allowMSAA=cam.allowMSAA;
+            state.allowDynamicResolution=cam.allowDynamicResolution;
+            state.forceIntoRenderTexture=cam.forceIntoRenderTexture;
+            state.renderingPath=cam.renderingPath;
+            state.opaqueSortMode=cam.opaqueSortMode;
+            state.transparencySortMode=cam.transparencySortMode;
+            state.transparencySortAxis=cam.transparencySortAxis;
+            state.clearStencilAfterLightingPass=cam.clearStencilAfterLightingPass;
+            state.useJitteredProjectionMatrixForTransparentRendering=cam.useJitteredProjectionMatrixForTransparentRendering;
+            state.nonJitteredProjectionMatrix=cam.nonJitteredProjectionMatrix;
+            if(cam.projectionMatrix!=state.projectionMatrix||cam.worldToCameraMatrix!=state.worldToCameraMatrix||
+               cam.cullingMatrix!=state.cullingMatrix)return;
+            cam.CopyFrom(state);
+        }finally{Destroy(state.gameObject);}
     }
     internal void Detach(WeaveCamera next=null){
         legacy.Close();
@@ -614,6 +670,7 @@ public sealed class WeaveCamera:MonoBehaviour{
     void Retire(){
         legacy.Close();
         StopOverlay();
+        lastDirectFrame=-1;
         foreach(var t in new[]{scene,color,mv,z,up,sharp})if(t!=null){retired.Add(t);due.Add(Time.frameCount+12);}
         scene=color=mv=z=up=sharp=null;
     }
@@ -676,7 +733,7 @@ public sealed class WeaveCamera:MonoBehaviour{
                 catch(Exception e){StopOverlay();uiFailed=true;owner.Report("Desktop HUD fallback: "+e.Message);}
             }else hud.Restore();
             presenter.depth=cam.depth+.25f;
-            cam.targetTexture=scene;redirected=true;
+            Redirect();
             presenter.enabled=true;display.image=scene;
             if(wasJittered!=owner.Jitter||showNative!=owner.NativeDetail)reset=3;
             wasJittered=owner.Jitter;showNative=owner.NativeDetail;
@@ -704,7 +761,8 @@ public sealed class WeaveCamera:MonoBehaviour{
         return DX.cameraInputs(m,d,frame.w,frame.h)!=0;
     }
     void StageInputs(Texture velocity,Texture depth){
-        // Allocate on first fallback. Reuse until the camera targets are retired.
+        // Keep fallbacks through short camera cuts and intermittent effects.
+        lastDirectFrame=-1;
         if(!mv)mv=Make(frame.w,frame.h,RenderTextureFormat.RGHalf,false);
         if(!z)z=Make(frame.w,frame.h,RenderTextureFormat.RFloat,false);
         if(frame.motion==IntPtr.Zero||frame.depth==IntPtr.Zero){
@@ -713,6 +771,23 @@ public sealed class WeaveCamera:MonoBehaviour{
         }
         CopyInput(velocity,mv);
         CopyInput(depth,z);
+    }
+    void RetireFallbackInputs(){
+        int now=Time.frameCount;
+        if(lastDirectFrame<0||now!=lastDirectFrame+1){
+            firstDirectFrame=now;
+            directSince=Time.realtimeSinceStartup;
+        }
+        lastDirectFrame=now;
+        if(now-firstDirectFrame<29||Time.realtimeSinceStartup-directSince<1.5f)return;
+        // Only successful direct submissions reach here. Queued native frames
+        // hold their own references. Use the normal camera retirement delay.
+        retired.Add(mv);due.Add(now+12);
+        retired.Add(z);due.Add(now+12);
+        mv=z=null;
+        frame.motion=frame.depth=IntPtr.Zero;
+        lastDirectFrame=-1;
+        owner.Report("Camera direct inputs stable, retiring fallback motion and depth");
     }
     void OnRenderImage(RenderTexture src,RenderTexture dst){
         if(!redirected || src.width!=frame.w || src.height!=frame.h){
@@ -808,6 +883,8 @@ public sealed class WeaveCamera:MonoBehaviour{
             try{GL.IssuePluginEvent(DX.render,post?32+slot:slot);}
             finally{if(nativeInput)GL.IssuePluginEvent(DX.nativeInput,0);}
             GL.InvalidateState();
+            if(motion!=IntPtr.Zero&&depth!=IntPtr.Zero&&code==0&&mv&&z&&NativeFg)
+                RetireFallbackInputs();
             if(post){
                 // Reuse the SR output after its read into the old model's private input.
                 // Always complete the slot, even during model warm-up or fallback.
@@ -831,6 +908,7 @@ public sealed class WeaveCamera:MonoBehaviour{
         StopOverlay();nextCheck=0;
         Restore();ReleaseDepth();
         if(presenter!=null)presenter.enabled=false;
+        RestoreDisplay();
     }
     void OnDestroy(){
         if(presenter!=null)Destroy(presenter.gameObject);

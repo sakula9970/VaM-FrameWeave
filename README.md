@@ -1,22 +1,51 @@
-# FrameWeave · v0.3.1 预览版
+# FrameWeave · v0.3.2 预览版
 
 为 **VaM 1.22 桌面模式**开发的中文图形插件。按 **F10** 打开控制中心，分别设置超分辨率、帧生成和神经渲染（NR）。想保留原生分辨率时，可以只开插帧。调人物光影时，可以把面板收成窄侧栏，按住按钮对照原图。
 
-**[下载 Windows x64 安装包](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Win64.zip)**　·　[中文安装教程](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Guide-zh-CN.html)　·　[SHA-256](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.1-preview/FrameWeave-0.3.1-preview-Win64.zip.sha256)　·　[版本更新](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.1-preview)
+**[下载 Windows x64 安装包](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.2-preview/FrameWeave-0.3.2-preview-Win64.zip)**　·　[中文安装教程](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.2-preview/FrameWeave-0.3.2-preview-Guide-zh-CN.html)　·　[SHA-256](https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.2-preview/FrameWeave-0.3.2-preview-Win64.zip.sha256)　·　[版本更新](https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.2-preview)
 
 已有完整安装的用户，退出 VaM 后运行新版 **Setup.exe**，选 **6** 即可保留配置升级。通用运行库沿用上一版。可选的旧版 NR 需要本机已有的 [VamDlssNr 1.0.3 组件](docs/nr-guide.md#本地组件)。
 
 ![FrameWeave v0.3.0 控制中心，DLSS-G 3× 下的输出帧率、基础帧 1% Low 与整卡显存占用](release/Panel.png)
 
-图为 v0.3.0 的 DX11 实机界面，v0.3.1 沿用相同布局。帧率仅用于展示读数位置，人物场景的表现取决于显卡、场景和渲染设置。
+图为 v0.3.0 的 DX11 实机界面，v0.3.2 在帧生成页新增了后端和限帧选项。帧率仅用于展示读数位置，人物场景的表现取决于显卡、场景和渲染设置。
 
-## v0.3.1 新增旧版 NR 本地导入
+## v0.3.2 更新
+
+- **XeSS 增强帧生成（实验）** 支持固定 2×–6× 和自动 2×–4×。升级请用本版 Setup.exe 选 6，旧安装器在线更新不会补装增强组件。
+- **动态基础帧限制** 可根据目标输出帧率和已确认的固定倍率调节游戏上限，默认关闭。
+- **原生直出** 关闭超分、插帧和 NR，并关闭 RCAS 或「超分关闭时也锐化」。在「桌面输出相机」页看到「原生直出 · 未采集画面」时，插件已跳过相机后处理。F10 和基础帧监控仍可用。
+- **回收空闲纹理** 原生插帧输入稳定后释放备用纹理。暂停 DLSS-G 或 XeSS 增强后，等待 GPU 完成读写再释放闲置输入。为支持恢复，已加载的呈现链仍有开销。
+
+[查看更新说明与 4K 实测范围](docs/release-v0.3.2-preview.md)
+
+## 旧版 NR 本地导入
 
 1. 退出 VaM，打开新版 **Setup.exe** 选 **10**，选中游戏的 **VaM.exe**。
 2. 选择自己已有的 **VamDlssNr-1.0.3.7z**，或者解压后选 **VamDlssNrPlugin.dll**。安装器离线校验引擎、模型、人物跟踪和分区资源，只补齐缺少的文件。
 3. 启动游戏，按 **F10 → 神经渲染 → 旧版 NR**。无需同时运行旧插件。
 
 公开安装包不含 VamDlssNr 付费文件。旧版 NR 已正常工作的用户无需重新导入。在线升级不会替换旧版 Setup.exe，使用选项 10 请下载本版安装包。
+
+## XeSS 增强帧生成（实验）
+
+新版 Setup.exe 默认安装 dlssg-to-xefg Build 37，保留已有帧生成引擎。已有完整安装可运行新版安装器选 6，沿用原依赖包。旧安装器的在线更新不会补装此组件。
+
+选择 F10 → 帧生成 → XeSS → XeSS 后端 → 增强 · 实验，打开帧生成，点击“应用并保存”并重启 VaM。回到“原版”或切换其他引擎也要重启。
+
+启动时已加载 XeSS 帧生成，原版和增强版都可以用总开关暂停或恢复。选择倍率后点“应用并保存”，让 VaM 保持前台，等面板确认输出。原版按运行库上限开放档位，增强版最高可选 6×。在关闭状态退出游戏，下次再开启仍需重启。
+
+增强版支持在固定倍率和自动倍率之间切换。自动模式按基础帧率在 2× 到 4× 之间调节，目标可选 90、120、144、165 或 240 FPS。目标值不限制帧率，也不保证达到。
+
+桌面 DX11 使用 DX12 桥接。增强模式会停用 SM86 和 DLSS INT8。AMD、Intel 显卡尚待实机验证。
+
+## 目标输出帧率与动态基础帧限制
+
+在桌面 DX11 模式下，打开 **F10 → 帧生成**，点击「目标输出帧率」选择跟随屏幕刷新率、常用值或自定义 60–480 FPS，再开启「动态基础帧限制」。开关默认关闭，这两项实时保存，无需启动性能监控。
+
+目标包含生成帧。插件确认固定倍率正在输出后，用目标除以倍率，向下取整作为游戏基础帧上限。例如，目标 120 FPS 时，2×、3×、4× 分别限为 60、40、30 FPS。若想将 3× 的基础帧限制在 45 FPS，可选 135 FPS。实际提交帧率会有小幅偏差，负载过高时仍可能达不到目标。倍率越高，基础帧上限越低，操作响应可能变慢。
+
+暂停插帧、切换倍率、窗口失焦、加载场景或关闭限帧时，插件恢复此前的游戏上限。开启垂直同步或使用 XeSS 增强自动倍率时暂停限帧。已有更低的游戏上限会保留。其他插件接管游戏限帧后，FrameWeave 会停止调节，可关闭再开启此开关恢复。
 
 ## 控制中心与画面调节
 
@@ -72,7 +101,7 @@ DXGI 计数包含 Windows 后续可能丢弃的帧。若要核对显示事件率
 ## 安装
 
 1. 准备好 Windows 10/11 x64、.NET Framework 4.8、VaM 1.22 和 BepInEx 5 x64。用桌面模式启动一次，确认能正常运行，再保存场景并退出。
-2. 下载对应版本的 Windows x64 安装包。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.3.1-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
+2. 下载对应版本的 Windows x64 安装包。安装器未签名，建议先运行 `Get-FileHash .\FrameWeave-0.3.2-preview-Win64.zip`，核对同名 `.sha256` 文件。GitHub 自动生成的 Source code 压缩包用于编译。
 3. 先备份 BepInEx、VaM_Data 下的 Plugins、游戏根目录的图形代理 DLL、OptiScaler 和 dlssg_sm86 文件夹及同名 INI。已有其他画质补丁时请先确认兼容性。
 4. 把 ZIP 解压到游戏目录外的可写目录，打开“使用教程.html”，阅读依赖说明。运行 `Setup.exe`，RTX 选择 1，通用 FSR 选择 2，需要 Radeon 实验组件才选 3。选中游戏目录下的 `VaM.exe`，核对路径后输入 Y。
 5. 首次安装需从 GitHub 下载约 1.55 GB 运行库，AMD 实验组件另需约 202 MB。离线安装可将[对应的原版 ZIP](THIRD_PARTY.md) 按原名放到安装器旁的 `Cache` 文件夹，安装器会逐包核对 SHA-256。
@@ -88,14 +117,14 @@ DXGI 计数包含 Windows 后续可能丢弃的帧。若要核对显示事件率
 | 目标 | 操作 |
 | --- | --- |
 | 只开插帧 | 关闭超分，打开帧生成，从 2× 开始。若启动游戏时帧生成关闭，点「应用并保存」后重启 VaM。 |
-| 切换倍率 | DX11 启动时已加载 DLSS-G，可暂停、恢复或切换支持的 2×、3×、4×。更换引擎或 A/B/C 预设需保存并重启。FSR 插帧限 2×。 |
+| 切换倍率 | DX11 启动时已加载 DLSS-G，可暂停、恢复或切换支持的 2×、3×、4×。XeSS 原版、增强版也支持暂停和恢复，增强版固定倍率最高 6×。更换引擎、XeSS 后端或 A/B/C 预设需保存并重启。FSR 插帧限 2×。 |
 | 看清发丝 | 尝试 DLSS 的「原生细节」。它保留全分辨率并暂停抖动与 RCAS。直接关闭超分时仍可单独开 RCAS，建议从 30% 开始。 |
 | 调人物光影 | 在「神经渲染」中选择适配器。新版 NVIDIA NR 支持实时调整风格、模型、处理次数和计算比例。旧版 NR 支持实时切换超分前后处理。 |
 | 使用实验选项 | DLSS 超分 INT8 仅供 RTX 20/30 尝试。RX 6000 及以上可尝试 [FSR 4 超分](docs/live-preview.md)，Radeon 实机效果待验证。 |
 
 **快捷键**　打开系统设置 → 快捷键，可录制主键与 Ctrl、Shift、Alt 的组合，也可以一键使用 Ctrl + F8、Shift + F9 或恢复 F10。录制后点“确认使用”，按 Esc 取消。快捷键单独保存，即时生效。默认 F10 与 OFXR 冲突时，按 Ctrl + Shift + F8 直达改键页。忘记快捷键可退出游戏后在 BepInEx/config/local.vam.frameweave.cfg 的 [Panel] 下将 Shortcut 改为 F10。
 
-[本版说明](docs/release-v0.3.1-preview.md) · [开发方向与验收标准](docs/roadmap.md) · [第三方组件](THIRD_PARTY.md)
+[本版说明](docs/release-v0.3.2-preview.md) · [开发方向与验收标准](docs/roadmap.md) · [第三方组件](THIRD_PARTY.md)
 
 ## 兼容性与反馈
 
@@ -113,7 +142,7 @@ RTX 4070 SUPER 已验证 DLSS B/C 的 2×、3×、4×。RTX 40 多帧依赖第�
 .\build.ps1 -VamRoot 'D:\Games\VaM' -Zig 'D:\Tools\zig\zig.exe'
 ```
 
-构建时会从 Intel 官方 GitHub 发布页获取 PresentMon 2.6.1 x64 并校验 SHA-256。离线构建可用 `-PresentMon` 指定官方命令行程序路径。
+构建时会获取 PresentMon 2.6.1 x64、dlssg-to-xefg Build 37 及其对应源码，并校验 SHA-256。离线构建可用 `-PresentMon` 指定官方命令行程序路径。
 
 构建结果在 `dist/`。如已安装配套的 dlssg_sm86 配置，可运行 `.\test-settings.ps1 -VamRoot 'D:\Games\VaM'` 检查配置读写与图形接口选择。不同编译环境生成的文件哈希可能不同。
 

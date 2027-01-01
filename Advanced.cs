@@ -199,11 +199,11 @@ public sealed partial class FrameWeave{
     void RefreshCameraPage(){
         if(!camMode)return;
         camMode.text=dx12?"DX12 · 默认相机":manualCamera?"手动选择":"自动跟随";
-        bool valid=capture&&capture.CameraActive;
-        camName.text=valid?"取景   "+ShortName(capture.Source.name,28):"等待桌面输出相机";
+        bool valid=HasSource;
+        camName.text=valid?"取景   "+ShortName(sourceCamera.name,28):"等待桌面输出相机";
         camStats.text=valid?"输出   "+ShortName(outputCamera.name,22)+"     "+Screen.width+" × "+Screen.height+
-            "     视野 "+capture.Source.fieldOfView.ToString("F1")+"°":"等待画面";
-        camInputs.text=valid&&Active?capture.InputInfo:"未采样";
+            "     视野 "+sourceCamera.fieldOfView.ToString("F1")+"°":"等待画面";
+        camInputs.text=valid&&!Active?"原生直出 · 未采集画面":valid&&CaptureReady?capture.InputInfo:"未采样";
         camChoices.text=dx12?"仅使用 MonitorRig":"可用相机   "+views.Count+" 台"+(outputCamera?"       当前   "+ShortName(outputCamera.name,22):"");
     }
     void ImageOptions(){

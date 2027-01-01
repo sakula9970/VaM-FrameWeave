@@ -45,23 +45,51 @@ public sealed class Routes
     // driver preset. Override on + unset presets passes our hints through.
     public bool StartupOverride {get;private set;}
     public bool LiveFgRoute {get;private set;}
-    bool dlssgInput;
+    bool dlssgInput,stockInput,shortcut;
+    public bool LiveXe {get;private set;}
+    public bool StockXe {get{return Fg==2&&!Enhanced;}}
     public bool LiveRate {get;private set;}
     public void DisableFgRoute(){
-        EnableFg=LiveRate=LiveFgRoute=dlssgInput=false;
+        EnableFg=LiveRate=LiveFgRoute=LiveXe=dlssgInput=stockInput=shortcut=false;
     }
     public void DetectLiveRate(bool available){
-        LiveRate=available&&dlssgInput;
-        if(LiveRate)LiveFgRoute=true;
+        DetectLiveRate(available,false,false);
+    }
+    public void DetectLiveRate(bool available,bool extended,bool stock){
+        LiveRate=(available&&dlssgInput)||(stock&&stockInput);
+        LiveXe=LiveRate&&(Enhanced&&extended||StockXe);
+        LiveFgRoute=LiveRate||shortcut;
+    }
+    public bool CanSwitchFg(Routes next){
+        return LiveFgRoute&&Fg==next.Fg&&Enhanced==next.Enhanced&&(Fg==0||LiveXe);
     }
     public bool CanChangeRate(Routes next){
-        return LiveRate && Fg==0 && next.Fg==0 && Rate!=next.Rate;
+        return CanSetRate(next)&&(Rate!=next.Rate||XeTarget!=next.XeTarget);
+    }
+    public bool CanSetRate(Routes next){
+        if(!LiveRate||Fg!=next.Fg||Enhanced!=next.Enhanced)return false;
+        int max=Enhanced&&LiveXe?6:4;
+        return Rate>=2&&Rate<=max&&next.Rate>=2&&next.Rate<=max&&
+            (Enhanced&&LiveXe||XeTarget==0&&next.XeTarget==0);
     }
     public bool CanToggleFg(Routes next){
-        return LiveFgRoute && Fg==0 && next.Fg==0 && EnableFg!=next.EnableFg;
+        return CanSwitchFg(next)&&EnableFg!=next.EnableFg;
     }
     static readonly string[] Ids = {"0","11","12","13"};
     public int Sr,Fg,Model,Preset,Int8;
+    public const string XeProvider="dlssg-to-xefg";
+    public static readonly int[] XeTargets={90,120,144,165,240};
+    public bool XeEnhanced;
+    public int XeTarget;
+    public bool Enhanced {get{return Fg==2&&XeEnhanced;}}
+    public string FgName {get{return Enhanced?"XeSS 增强":Engines[Fg];}}
+    public string RateLabel {get{return XeTarget>0?"自动 "+XeTarget+" FPS":Rate+"×";}}
+    public static bool IsXeProvider(string name){return String.Equals(name,XeProvider,StringComparison.OrdinalIgnoreCase);}
+    public void ChooseXe(bool enhanced){
+        XeEnhanced=enhanced;
+        if(!enhanced){XeTarget=0;Rate=Math.Min(Rate,4);}
+        else Int8=0;
+    }
     // DLSS-G B requires both HUDLess and UI, even with no visible HUD.
     public bool RequiresUiLayers(bool dx12){return !dx12 && Fg==0 && Preset==1;}
     public bool AutoSr,AutoFg,EnableFg;
@@ -117,17 +145,19 @@ public sealed class Routes
         else if(Model!=next.Model&&!CanChangeModel(next))items.Add("超分模型");
         if(Int8!=next.Int8)items.Add("INT8");
         if(Fg!=next.Fg||(EnableFg!=next.EnableFg&&!CanToggleFg(next)))items.Add("帧生成");
+        else if(Enhanced!=next.Enhanced)items.Add("XeSS 后端");
+        if(XeTarget!=next.XeTarget&&!CanSetRate(next))items.Add("自动倍率");
         if(Preset!=next.Preset)items.Add("插帧预设");
         if(Rate!=next.Rate&&!CanChangeRate(next))items.Add("倍率");
         if(Adapter!=next.Adapter||!Nr.Same(next.Nr))items.Add("神经渲染");
         return String.Join("、",items.ToArray());
     }
-    public bool Same(Routes b) {return Sr==b.Sr && Fsr4==b.Fsr4 && Fg==b.Fg && Model==b.Model && Preset==b.Preset && Int8==b.Int8 && AutoSr==b.AutoSr && AutoFg==b.AutoFg && EnableFg==b.EnableFg && Rate==b.Rate && Adapter==b.Adapter && Nr.Same(b.Nr) && Legacy.Same(b.Legacy);}
+    public bool Same(Routes b) {return Sr==b.Sr && Fsr4==b.Fsr4 && Fg==b.Fg && XeEnhanced==b.XeEnhanced && XeTarget==b.XeTarget && Model==b.Model && Preset==b.Preset && Int8==b.Int8 && AutoSr==b.AutoSr && AutoFg==b.AutoFg && EnableFg==b.EnableFg && Rate==b.Rate && Adapter==b.Adapter && Nr.Same(b.Nr) && Legacy.Same(b.Legacy);}
     public static bool SupportsInt8(int vendor,string name) {
         return vendor==0x10de && Regex.IsMatch(name??"", @"\bGeForce\s+RTX\s+(20|30)\d\d\b", RegexOptions.IgnoreCase);
     }
     public void ChooseSr(int i) { AutoSr=false; Sr=i; Fsr4=false; if(i!=0) {Int8=0; Model=0;} }
-    public void ChooseFg(int i) { AutoFg=false; Fg=i; if(i==1){Int8=0;Rate=2;} }
+    public void ChooseFg(int i) { AutoFg=false; Fg=i; if(i!=2)ChooseXe(false); if(i==1){Int8=0;Rate=2;} }
     public void SelectEngine(bool sr,int choice,int vendor,string name) {
         int recommended=vendor==0x10de && (name??"").IndexOf("RTX",StringComparison.OrdinalIgnoreCase)>=0 ? 0 :
             sr && vendor==0x8086 ? 2 : 1;
@@ -141,13 +171,15 @@ public sealed class Routes
     }
     public void Validate(bool supported) {
         Nr.Validate();Legacy.Validate();
-        if(Rate<2||Rate>4||Adapter<0||Adapter>3)
+        if(Rate<2||Rate>(Enhanced?6:4)||Adapter<0||Adapter>3)
             throw new InvalidDataException("无效的倍率或神经渲染配置");
+        if((XeEnhanced&&Fg!=2)||(XeTarget!=0&&(!Enhanced||Rate!=2||Array.IndexOf(XeTargets,XeTarget)<0)))
+            throw new InvalidDataException("无效的 XeSS 增强配置");
         if(Sr<0||Sr>2||Fg<0||Fg>2||Preset<0||Preset>2||Model<0||Model>3||Int8<0||Int8>6)
             throw new InvalidDataException("未知的引擎或预设");
         if(Fsr4&&Sr!=1)throw new InvalidDataException("FSR 4 仅用于 FSR 超分");
         if(Sr!=0 && Model!=0) throw new InvalidDataException("超分模型只能用于 DLSS");
-        if(Int8!=0 && (!supported || Sr!=0 || Fg==1 || Model!=(Int8<3?0:Int8<5?3:2)))
+        if(Int8!=0 && (!supported || Sr!=0 || Fg==1 || Enhanced || Model!=(Int8<3?0:Int8<5?3:2)))
             throw new InvalidDataException("INT8 需要 RTX 20/30、DLSS 超分及兼容的帧生成引擎");
     }
     public static Routes Read(Ini o,Ini s) {return Read(o,s,false);}
@@ -162,12 +194,18 @@ public sealed class Routes
         r.AutoSr=Boolean.Parse(o.Get("FrameWeave","AutoSr"));
         r.AutoFg=Boolean.Parse(o.Get("FrameWeave","AutoFg"));
         r.Fg=Array.IndexOf(Engines,o.Get("FrameWeave","Generator"));
+        r.XeEnhanced=r.Fg==2&&String.Equals(o.Optional("FrameWeave","XeEnhanced"),"true",StringComparison.OrdinalIgnoreCase);
+        if(r.Enhanced)r.XeTarget=int.Parse(o.Optional("FrameWeave","XeTarget")??"0");
         r.EnableFg=o.Get("FrameGen","Enabled")=="true";
         string key=o.Optional("Menu","FGShortcutKey");
-        r.dlssgInput=!dx12&&r.EnableFg&&r.Fg==0&&o.Get("FrameGen","FGInput")=="upscaler"&&
+        bool custom=IsXeProvider(o.Optional("FrameGen","FGNvngxReplacement"));
+        r.dlssgInput=!dx12&&r.EnableFg&&(r.Fg==0&&!custom||r.Enhanced&&custom)&&o.Get("FrameGen","FGInput")=="upscaler"&&
             o.Get("FrameGen","FGOutput")=="dlssg"&&
             !String.Equals(o.Optional("DLSSG","ForceDMFG"),"true",StringComparison.OrdinalIgnoreCase);
-        r.LiveFgRoute=r.dlssgInput&&(key=="0x87"||key=="135");
+        r.stockInput=!dx12&&r.EnableFg&&r.StockXe&&o.Get("FrameGen","FGInput")=="upscaler"&&
+            o.Get("FrameGen","FGOutput")=="xefg"&&
+            !String.Equals(o.Optional("XeFG","DynamicMFG"),"true",StringComparison.OrdinalIgnoreCase);
+        r.LiveFgRoute=r.shortcut=r.dlssgInput&&r.Fg==0&&(key=="0x87"||key=="135");
         r.Rate=1+int.Parse(o.Get("DLSSG","InterpolationCount"));
         r.Adapter=int.Parse(o.Get("FrameWeave","Adapter"));
         r.Nr.Read(o);
@@ -205,11 +243,24 @@ public sealed class Routes
             foreach(var field in legacyFields)o.Put("FrameWeave","Legacy"+field.Id,Legacy[field.Id].ToString(System.Globalization.CultureInfo.InvariantCulture));
         o.Set("FrameGen","Enabled",EnableFg?"true":"false");
         o.Set("FrameGen","FGInput",EnableFg?"upscaler":"nofg");
-        o.Set("FrameGen","FGOutput",EnableFg?new string[]{"dlssg","fsrfg","xefg"}[Fg]:"nofg");
+        o.Set("FrameGen","FGOutput",EnableFg?(Enhanced?"dlssg":new string[]{"dlssg","fsrfg","xefg"}[Fg]):"nofg");
+        string provider=o.Optional("FrameGen","FGNvngxReplacement");
+        if(Enhanced&&EnableFg){
+            if(!IsXeProvider(provider)&&provider!=null&&!String.Equals(provider,"none",StringComparison.OrdinalIgnoreCase)
+                &&!String.Equals(provider,"auto",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("已有其他 FG 替换组件，请先在 OptiScaler 中停用");
+            if(String.Equals(o.Optional("DLSSG","ForceDMFG"),"true",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("请先关闭 OptiScaler 的 ForceDMFG");
+            o.Put("FrameGen","FGNvngxReplacement",XeProvider);
+        }else if(IsXeProvider(provider))o.Set("FrameGen","FGNvngxReplacement","None");
+        if(Enhanced||o.Optional("FrameWeave","XeEnhanced")!=null){
+            o.Put("FrameWeave","XeEnhanced",Enhanced?"true":"false");
+            o.Put("FrameWeave","XeTarget",XeTarget.ToString());
+        }
         string key=o.Optional("Menu","FGShortcutKey");
         if(Fg==0&&(key==null||key=="auto"))o.Put("Menu","FGShortcutKey","0x87");
         o.Set("DLSSG","InterpolationCount",(Rate-1).ToString());
-        o.Set("XeFG","InterpolationCount",(Rate-1).ToString());
+        o.Set("XeFG","InterpolationCount",(Math.Min(Rate,4)-1).ToString());
         o.Set("FrameWeave","AutoSr",AutoSr?"true":"false");
         o.Set("FrameWeave","AutoFg",AutoFg?"true":"false");
         // WeaveDX passes the preset on each feature creation, including after
@@ -227,6 +278,22 @@ public sealed class Routes
         s.Set("DLSSG","Preset",Frames[Preset]);
         s.Set("SuperResolution","Mode",Modes[Int8]);
         if(!Same(Read(o,s))||!Same(Read(o,s,true))) throw new InvalidDataException("配置回读失败");
+    }
+}
+// Only use stable foreground base-frame samples. Changing the multiplier
+// recreates the provider's context, so do not chase brief dips or jitter.
+public sealed class XeRatePlan {
+    int last,streak;
+    public void Reset(){last=streak=0;}
+    public int Observe(int target,int current,double fps){
+        if(target<=0||current<2||current>4||!(fps>=15&&fps<=1000)){Reset();return 0;}
+        double ratio=target/fps;
+        int choice=ratio>current+.65&&current<4?current+1:
+                   ratio<current-.65&&current>2?current-1:current;
+        if(choice==current){Reset();return 0;}
+        if(choice!=last){last=choice;streak=0;}
+        if(++streak<3)return 0;
+        Reset();return choice;
     }
 }
 public sealed class Ini
@@ -313,6 +380,7 @@ public sealed class RouteStore
         ini.Set("FrameGen","Enabled","false");
         ini.Set("FrameGen","FGInput","nofg");
         ini.Set("FrameGen","FGOutput","nofg");
+        if(Routes.IsXeProvider(ini.Optional("FrameGen","FGNvngxReplacement")))ini.Set("FrameGen","FGNvngxReplacement","None");
         Routes.Read(ini,new Ini(Load(sm)),dx12);
         Replace(op,raw,ini.Data);
         return Read();
@@ -340,6 +408,7 @@ public sealed class RouteStore
                 disk.Get("Upscalers","Dx11Upscaler")!=original.Get("Upscalers","Dx11Upscaler") ||
                 disk.Optional("Upscalers","Dx12Upscaler")!=original.Optional("Upscalers","Dx12Upscaler") ||
                 disk.Get("FrameGen","FGOutput")!=original.Get("FrameGen","FGOutput") ||
+                disk.Optional("FrameGen","FGNvngxReplacement")!=original.Optional("FrameGen","FGNvngxReplacement") ||
                 disk.Get("FrameGen","FGInput")!=original.Get("FrameGen","FGInput"))
                 throw new IOException("外部配置已变化，请重新读取");
             if(live.Contains("JitteredMV") && live.Contains("HighResMV"))autoImage=live;

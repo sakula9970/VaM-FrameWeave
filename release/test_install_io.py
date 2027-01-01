@@ -40,7 +40,9 @@ def test(folder, cache):
     pending = store/'Pending'
     plugin = root/'BepInEx/plugins/FrameWeave/FrameWeave.dll'
 
+    provider=root/'OptiScaler/custom/dlssg-to-xefg'
     def check_original():
+        assert not provider.exists()
         assert old.read_bytes()==b'original' and ini.read_bytes()==b'original config'
         assert not (store/'active.txt').exists() and not pending.exists()
         assert not plugin.exists() and not (root/'winmm.dll').exists()
@@ -80,6 +82,9 @@ def test(folder, cache):
     check_original()
     log=run('offline',lock='stage',release=True)
     assert '自动重试' in log and '0x80070005' in log and plugin.is_file(), log
+    assert (provider/'dlssg/dlssg_to_xefg_intel_is_better.dll').stat().st_size==19477504
+    assert (provider/'LICENSE').is_file()
+    assert 'FGNvngxReplacement=dlssg-to-xefg' not in ini.read_text(encoding='utf-8-sig')
     run('restore')
     check_original()
     log=run('offline',1,'stage')

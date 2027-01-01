@@ -3,13 +3,14 @@ param(
     [string]$Zig='zig',
     [string]$Backend="$PSScriptRoot\.build\LiveBackend\OptiScaler.dll",
     [string]$PresentMon="$PSScriptRoot\.build\PresentMon.exe",
-    [string]$LocalLegacyRoot
+    [string]$LocalLegacyRoot,
+    [string]$XeArchive="$PSScriptRoot\.build\dlssg-to-xefg-37.zip"
 )
 $ErrorActionPreference='Stop'
 if(!(Test-Path -LiteralPath $Backend)){throw 'Build the integrated backend first. See backend/README.md.'}
 $Backend=(Resolve-Path -LiteralPath $Backend).Path
 $symbols=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($Backend))
-foreach($name in 'FrameWeaveBridgeStatsV1','FrameWeaveOutputV1','FrameWeaveNativeInputV1','FrameWeaveNrSubmitV1','FrameWeaveNrSubmitV2','FrameWeaveNrApplyV1','FrameWeaveNrStatusV1','FrameWeaveNrSizeV1','FrameWeaveNrCompareV1'){
+foreach($name in 'FrameWeaveDlssgV2','FrameWeaveXeFGV1','FrameWeaveBridgeStatsV1','FrameWeaveOutputV1','FrameWeaveNativeInputV1','FrameWeaveNrSubmitV1','FrameWeaveNrSubmitV2','FrameWeaveNrApplyV1','FrameWeaveNrStatusV1','FrameWeaveNrSizeV1','FrameWeaveNrCompareV1'){
     if(!$symbols.Contains($name)){throw "Rebuild the integrated backend. Missing $name"}
 }
 if(!$symbols.Contains('FrameWeaveFsrV1') -or !$symbols.Contains('FrameWeaveBootV1') -or !$symbols.Contains('FrameWeaveDlssgV1')){throw 'FrameWeave backend exports missing'}
@@ -38,6 +39,22 @@ if($LocalLegacyRoot){
     }
 }
 New-Item -ItemType Directory -Path $out,$setup -Force | Out-Null
+if(!(Test-Path -LiteralPath $XeArchive)){
+    if($PSBoundParameters.ContainsKey('XeArchive')){throw "XeFG archive not found: $XeArchive"}
+    Invoke-WebRequest -Uri 'https://github.com/FakeMichau/dlssg-to-xefg/releases/download/build-37/dlssg-to-xefg-37.zip' -OutFile $XeArchive
+}
+$XeArchive=(Resolve-Path -LiteralPath $XeArchive).Path
+if((Get-FileHash -LiteralPath $XeArchive -Algorithm SHA256).Hash -ne '58E57BA6F5ED555ABAFCE7F237EB562F3A48371AD4C786391931E78240BDBC04'){
+    throw 'Expected the original dlssg-to-xefg Build 37 archive'
+}
+$extraResources+="/resource:$XeArchive,dlssg-to-xefg-37.zip"
+$xeSource=Join-Path $out 'dlssg-to-xefg-37-source.zip'
+if(!(Test-Path -LiteralPath $xeSource)){
+    Invoke-WebRequest -Uri 'https://codeload.github.com/FakeMichau/dlssg-to-xefg/zip/refs/tags/build-37' -OutFile $xeSource
+}
+if((Get-FileHash -LiteralPath $xeSource -Algorithm SHA256).Hash -ne 'EA7FF0B19222BFBB6BC7549BE6811AF1879470272BE26C50246EF743FA455C13'){
+    throw 'Expected original Build 37 source'
+}
 if(!(Test-Path -LiteralPath $PresentMon)){
     if($PSBoundParameters.ContainsKey('PresentMon')){throw "PresentMon not found: $PresentMon"}
     Invoke-WebRequest -Uri 'https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe' -OutFile $PresentMon
@@ -50,7 +67,7 @@ if(!(Select-String -LiteralPath "$PSScriptRoot\DisplayTrace.cs" -SimpleMatch "Tr
 }
 Push-Location $PSScriptRoot
 try {
-    & $compiler /nologo /target:library /noconfig /nostdlib /optimize+ /codepage:65001 @refs "/out:$out\FrameWeave.dll" Plugin.cs Shortcuts.cs Panel.cs Dashboard.cs Advanced.cs NrPanel.cs NrHelp.cs LegacyFiles.cs LegacyNr.cs Render.cs Routes.cs Neural.cs Amd.cs RuntimeState.cs Presentation.cs Monitor.cs FrameStats.cs DisplayTrace.cs
+    & $compiler /nologo /target:library /noconfig /nostdlib /optimize+ /codepage:65001 @refs "/out:$out\FrameWeave.dll" Plugin.cs Shortcuts.cs Panel.cs Dashboard.cs Advanced.cs NrPanel.cs NrHelp.cs LegacyFiles.cs LegacyNr.cs Render.cs Routes.cs Neural.cs Amd.cs RuntimeState.cs Presentation.cs Monitor.cs FrameStats.cs DisplayTrace.cs PacingPlan.cs FramePacing.cs
     if($LASTEXITCODE){throw 'C# compilation failed'}
     & $Zig c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -o "$out\WeaveDX.dll" native.cpp -ld3d11
     if($LASTEXITCODE){throw 'C++ compilation failed'}

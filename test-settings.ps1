@@ -309,3 +309,87 @@ try{
     if([IO.Directory]::Exists($temp)){[IO.Directory]::Delete($temp)}
 }
 'Passed NR slot persistence, overwrite, import, validation and workload isolation.'
+
+$enhanced=[Routes]::Read([Ini]::new($original),[Ini]::new($sm))
+$enhanced.ChooseFg(2)
+$enhanced.ChooseXe($true)
+$enhanced.EnableFg=$true
+foreach($rate in 2..6){
+    $a=[Ini]::new($original)
+    $b=[Ini]::new($sm)
+    $enhanced.Rate=$rate
+    $enhanced.Render($a,$b,$true)
+    if($a.Get('FrameGen','FGInput') -ne 'upscaler' -or $a.Get('FrameGen','FGOutput') -ne 'dlssg' -or
+       $a.Get('FrameGen','FGNvngxReplacement') -ne 'dlssg-to-xefg' -or $b.Get('General','Enabled') -ne '0' -or
+       $a.Get('DLSSG','InterpolationCount') -ne ($rate-1) -or !$enhanced.Same([Routes]::Read($a,$b))){throw 'XeFG route'}
+    $run=[Routes]::Read($a,$b)
+    $run.DetectLiveRate($true)
+    $next=$run.Copy()
+    $next.Rate=if($rate -eq 2){3}else{2}
+    if($run.CanChangeRate($next) -ne ($rate -le 4)){throw 'Legacy V1 rate guard'}
+    $next.EnableFg=$false
+    if($run.CanToggleFg($next)){throw 'Legacy V1 must not advertise Xe pause'}
+    $run.DetectLiveRate($true,$true,$true)
+    foreach($dest in 2..6){
+        $next=$run.Copy();$next.Rate=$dest
+        if(!$run.CanSetRate($next) -or $run.CanChangeRate($next) -ne ($dest -ne $rate) -or $run.RestartItems($next)){throw "Enhanced $rate -> $dest"}
+        $next.EnableFg=$false
+        if(!$run.CanToggleFg($next) -or !$next.CanToggleFg($run) -or $run.RestartItems($next)){throw "Pause/resume $rate -> $dest"}
+    }
+    $next=$run.Copy();$next.XeTarget=120;$next.Rate=2
+    if(!$run.CanChangeRate($next) -or $run.RestartItems($next) -or !$next.CanChangeRate($run)){throw 'Automatic mode transition'}
+    $off=$next.Copy();$off.EnableFg=$false
+    if(!$next.CanToggleFg($off) -or !$off.CanToggleFg($next)){throw 'Auto pause/resume'}
+    $next=$run.Copy();$next.Rate=7
+    if($run.CanSetRate($next)){throw 'Out of range'}
+    $cold=[Routes]::Read($a,$b,$true);$cold.DetectLiveRate($true,$true,$true)
+    if($cold.LiveRate -or $cold.LiveFgRoute){throw 'DX12 live route'}
+    $cold=[Routes]::Read($a,$b);$cold.DetectLiveRate($false,$false,$true)
+    if($cold.LiveRate -or $cold.LiveFgRoute){throw 'Missing enhanced component'}
+    foreach($engine in 0..2){
+        $out=[Ini]::new($a.Data);$smOut=[Ini]::new($b.Data)
+        $classic=$run.Copy()
+        $classic.ChooseXe($false);$classic.ChooseFg($engine)
+        $classic.Render($out,$smOut,$true)
+        $otherRoute=[Routes]::Read($out,$smOut)
+        $otherRoute.DetectLiveRate($true,$true,$true)
+        $test=$otherRoute.Copy();$test.EnableFg=$false
+        if($otherRoute.CanToggleFg($test) -ne ($engine -ne 1) -or $run.CanToggleFg($test)){throw 'Cross-engine or FSR toggle'}
+        $test.Rate=5
+        if($otherRoute.CanSetRate($test)){throw '5x leaked to another engine'}
+        if($engine -eq 2){
+            $test.Rate=3
+            if(!$otherRoute.CanSetRate($test)){throw 'Stock XeFG live rate'}
+            $out.Put('XeFG','DynamicMFG','true')
+            $dynamic=[Routes]::Read($out,$smOut);$dynamic.DetectLiveRate($true,$true,$true)
+            if($dynamic.LiveRate){throw 'External dynamic XeFG controller'}
+        }
+        if($classic.Rate -gt 4 -or $out.Get('FrameGen','FGNvngxReplacement') -ne 'None' -or
+            $out.Get('FrameGen','FGOutput') -ne @('dlssg','fsrfg','xefg')[$engine] -or $run.CanChangeRate($classic)){
+            throw 'Provider leaked to other route'
+        }
+    }
+}
+$enhanced.Rate=2
+$off=$enhanced.Copy();$off.EnableFg=$false
+$off.Render($a,$b,$true)
+$cold=[Routes]::Read($a,$b);$cold.DetectLiveRate($true,$true,$true)
+if($cold.LiveRate -or $cold.CanToggleFg($enhanced) -or !$cold.RestartItems($enhanced).Contains('帧生成')){throw 'Cold start requires restart'}
+foreach($target in [Routes]::XeTargets){
+    $enhanced.XeTarget=$target
+    Assert-Config $enhanced
+}
+$other=[Ini]::new($original)
+$other.Put('FrameGen','FGNvngxReplacement','OtherMod')
+$rejected=$false
+try{$enhanced.Render($other,[Ini]::new($sm),$true)}catch{$rejected=$true}
+if(!$rejected -or $other.Get('FrameGen','FGNvngxReplacement') -ne 'OtherMod'){throw 'External provider overwritten'}
+$plan=[XeRatePlan]::new()
+foreach($fps in 40,40,0,40,48,49,47,40,40){
+    if($plan.Observe(120,2,$fps) -ne 0){throw 'Premature rate switch'}
+}
+if($plan.Observe(120,2,40) -ne 3){throw 'Missing upshift'}
+foreach($i in 1..3){$requested=$plan.Observe(120,3,60)}
+if($requested -ne 2){throw 'Missing downshift'}
+foreach($i in 1..8){if($plan.Observe(240,4,30) -or $plan.Observe(90,2,120)){throw 'Rate outside range'}}
+'Passed XeFG enhanced routing, rate bounds, provider cleanup, target persistence and adaptive hysteresis.'

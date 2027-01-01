@@ -202,7 +202,7 @@ partial class Setup {
         }
         // Never interpret an arbitrary path from a saved record as an operation.
         static readonly string[] Names=Paths.Concat(Core).Concat(LegacyPlan.Targets)
-            .Concat(new[]{RsDll,RsCopy,Receipt,LegacyPlan.Record,"before.txt"}).Select(k=>k.Replace('/','\\')).ToArray();
+            .Concat(new[]{RsDll,RsCopy,Receipt,LegacyPlan.Record,XeFolder,"before.txt"}).Select(k=>k.Replace('/','\\')).ToArray();
         static string Key(string rel){
             if(Names.Contains(rel))return rel;
             string normalized=rel.Replace('\\','/');

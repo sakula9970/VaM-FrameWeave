@@ -94,7 +94,7 @@ public sealed partial class FrameWeave {
     float lastStrength;
     bool collecting,showHud=true,lastJitter,lastExposure,lastUi,lastNative,lastSr,haveRoute;
     Neural lastStyle,lastLegacy;
-    int lastAdapter;
+    int lastAdapter,lastBaseLimit;
     long warmUntil,refreshDue;
     string sampleState="未开始",exportMessage;
     long messageUntil;
@@ -109,6 +109,9 @@ public sealed partial class FrameWeave {
     static string Num(double v){return FrameStats.F(v);}
     static void SetReadout(Text label,string value){if(label&&label.text!=value)label.text=value;}
     bool TraceBusy {get{return trace!=null&&trace.Running;}}
+    void RefreshBridgeSampling(){
+        if(DX.bridgeStats!=null)DX.bridgeStats(collecting||paceBridge||fgBridge?-1:-2);
+    }
     void StartMonitor(){
         if(!ready||dx12||profiling)return;
         if(stats==null)stats=new FrameStats();
@@ -124,32 +127,34 @@ public sealed partial class FrameWeave {
         if(board!=null)board.Stop=true;
         if(trace!=null)trace.Cancelled=true;
         if(hud){hud.gameObject.SetActive(false);Destroy(hud.gameObject);hud=null;}
-        if(DX.bridgeStats!=null)DX.bridgeStats(-2);
+        RefreshBridgeSampling();
         if(DX.lean&&ready)GL.IssuePluginEvent(DX.render,20);
         stats.Clear();ClearTrends();sampleState="已停止";exportMessage=null;
     }
     bool SettingsChanged(){
-        int cam=capture?capture.GetInstanceID():0;
-        int rate=session.EnableFg?session.Rate:0;
+        int cam=sourceCamera?sourceCamera.GetInstanceID():0;
+        int rate=session.EnableFg?RunningRate:0;
         if(haveRoute&&lastWidth==Screen.width&&lastHeight==Screen.height&&lastCamera==cam&&
            lastMsaa==QualitySettings.antiAliasing&&lastQuality==Quality&&lastModel==session.Model&&
-           lastRate==rate&&lastNative==NativeDetail&&lastSr==srOn.Value&&lastStrength==Strength&&
+           lastRate==rate&&lastBaseLimit==pacing.Limit&&lastNative==NativeDetail&&lastSr==srOn.Value&&lastStrength==Strength&&
            lastExposure==Exposure&&lastJitter==Jitter&&lastUi==WantsUi&&lastAdapter==session.Adapter&&
            lastCompare==compareMode&&lastStyle==session.Nr&&lastLegacy==session.Legacy)return false;
         lastWidth=Screen.width;lastHeight=Screen.height;lastCamera=cam;lastMsaa=QualitySettings.antiAliasing;
         lastQuality=Quality;lastModel=session.Model;lastRate=rate;lastNative=NativeDetail;lastSr=srOn.Value;
+        lastBaseLimit=pacing.Limit;
         lastStrength=Strength;lastExposure=Exposure;lastJitter=Jitter;lastUi=WantsUi;
         lastAdapter=session.Adapter;lastCompare=compareMode;lastStyle=session.Nr;lastLegacy=session.Legacy;haveRoute=true;
         return true;
     }
     void InvalidateSample(string state){
+        if(collecting)ClearTrends();
         if(collecting||warmUntil!=0){
             stats.Clear();trace.Reset();refreshDue=0;exportMessage=null;
-            if(DX.bridgeStats!=null)DX.bridgeStats(-2);
+            collecting=false;
+            RefreshBridgeSampling();
             if(DX.lean)GL.IssuePluginEvent(DX.render,20);
         }
-        if(collecting)ClearTrends();
-        collecting=false;warmUntil=0;sampleState=state;
+        warmUntil=0;sampleState=state;
     }
     bool FreshBridge(){
         var b=DX.bridgeStats;
@@ -165,7 +170,7 @@ public sealed partial class FrameWeave {
         if(originalHeld)return "原图对比";
         if(waitingFg||nrRetry)return "设置切换中";
         if(fgUnknown)return "倍率未确认";
-        if(!capture||!capture.CameraActive||Active&&!capture.Recent)return "等待输出相机";
+        if(!HasSource||Active&&(!CaptureReady||!capture.Recent))return "等待输出相机";
         if(DX.fw_count(3)!=0)return "渲染回退";
         return null;
     }
@@ -182,7 +187,7 @@ public sealed partial class FrameWeave {
                     if(!collecting){
                         collecting=true;sampleState="采样中";refreshDue=0;
                         slStart=DX.fw_count(9);
-                        if(DX.bridgeStats!=null){bridgeStart=DX.bridgeStats(9);DX.bridgeStats(-1);}
+                        if(DX.bridgeStats!=null){bridgeStart=DX.bridgeStats(9);RefreshBridgeSampling();}
                         if(DX.lean)GL.IssuePluginEvent(DX.render,20);
                     }
                     stats.Push(now);
@@ -211,7 +216,7 @@ public sealed partial class FrameWeave {
     string FgReading(){
         if(!session.EnableFg)return "插帧已关";
         if(!Dlssg)return Routes.Engines[session.Fg]+" 目标 "+session.Rate+"×";
-        string prefix="目标 "+session.Rate+"×   SL ";
+        string prefix=(session.XeTarget>0?"自动 ":"目标 ")+RunningRate+"×   SL ";
         if(!collecting||DX.fw_count(9)==slStart)return prefix+"—";
         return prefix+(DX.fw_count(6)!=0?"异常":DX.fw_count(5)+" 帧");
     }
@@ -220,11 +225,11 @@ public sealed partial class FrameWeave {
         if(assets.Partial)return "部分素材队列不可读，当前仅按游戏加载状态筛选。";
         if(session.EnableFg&&Dlssg&&DX.fw_count(9)!=slStart){
             if(DX.fw_count(6)!=0)return "Streamline 报告异常，请检查后端与驱动。";
-            if(DX.fw_count(5)!=session.Rate)return "最近一次插帧输出未达目标，建议用实测确认。";
+            if(DX.fw_count(5)!=RunningRate)return "最近一次插帧输出未达目标，建议用实测确认。";
         }
         var result=trace.Last;
         if(result.Rate>0&&result.Drop>=2)return "显示丢弃较多，建议检查限帧、刷新率与同步设置。";
-        if(result.Rate>0&&session.EnableFg&&result.Ratio<session.Rate*.9)return "实测倍率低于目标，请对照呈现模式和插帧输出。";
+        if(result.Rate>0&&session.EnableFg&&result.Ratio<RunningRate*.9)return "实测倍率低于目标，请对照呈现模式和插帧输出。";
         if(FreshBridge()&&DX.bridgeStats(3)>1000)return "复制槽平均等待超过 1 ms，可对照降低倍率后的结果。";
         if(FreshBridge()&&DX.bridgeStats(6)>0)return "本组存在呈现失败，请检查呈现明细。";
         if(stats.Count>=100&&stats.P99>2500/stats.Average)return "长帧较多，建议查看呈现明细与复制等待。";
@@ -391,7 +396,8 @@ public sealed partial class FrameWeave {
             text.AppendLine(ApiLabel()+"    "+desktop.State);
             text.AppendLine("超分 "+(!srOn.Value?"关闭":NativeDetail?"原生细节":SrLabel()+" "+new[]{"性能","均衡","质量","超级性能","超高质量","原生 AA"}[Quality]+(session.Sr==0?" 模型 "+Routes.Models[session.Model]:""))+
                 "    RCAS "+Strength.ToString("F1")+"    NR "+new[]{"关闭","NVIDIA","AMD","VamDlssNr"}[session.Adapter]+(session.Adapter==0||session.Adapter==3?"":"    计算比例 "+session.Nr["WorkingScale"]+"%"));
-            text.AppendLine("帧生成 "+(session.EnableFg?Routes.Engines[session.Fg]+(Dlssg?" "+Routes.Frames[session.Preset]:""):"关闭")+"    "+FgReading()+"    "+FlipAndUi());
+            text.AppendLine("帧生成 "+(session.EnableFg?session.FgName+(session.Fg==0?" "+Routes.Frames[session.Preset]:session.XeTarget>0?" "+session.RateLabel:""):"关闭")+"    "+FgReading()+"    "+FlipAndUi());
+            text.AppendLine("动态基础帧限制    "+(paceEnabled.Value?PacingStatus():"关闭"));
             text.AppendLine("采样 "+stats.Count+" 个基础帧间隔    "+Num(stats.Seconds)+" 秒    "+(assets.Partial?"加载检测不完整":"已检查场景、贴图与资源队列"));
             text.AppendLine("平均 "+Num(stats.Average)+" FPS    1% Low "+Num(stats.Low)+" FPS    P95 "+Num(stats.P95)+" ms    P99 "+Num(stats.P99)+" ms    最长 "+Num(stats.Peak)+" ms");
             text.AppendLine("整卡快照    "+board.Summary);

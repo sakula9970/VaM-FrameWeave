@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 partial class Setup {
     const string Repo="sakula9970/VaM-FrameWeave";
-    const string LocalTag="v0.3.1-preview";
+    const string LocalTag="v0.3.2-preview";
     public sealed class Asset {
         public string name {get;set;}
         public string digest {get;set;}
@@ -52,6 +52,31 @@ partial class Setup {
         }
     }
     const string Receipt=Plugin+"/FrameWeaveBackend.sha256";
+    const string XeFolder=@"OptiScaler\custom\dlssg-to-xefg";
+    const string XeBinary=@"dlssg\dlssg_to_xefg_intel_is_better.dll";
+    static void VerifyXe(string folder){
+        var lib=Join(folder,XeBinary);
+        var license=Join(folder,"LICENSE");
+        CheckLinks(lib);CheckLinks(license);
+        if(!File.Exists(lib)||!File.Exists(license)||
+           Directory.GetFiles(Path.GetDirectoryName(lib),"*.dll").Length!=1||
+           Hash(lib)!="b33753405d17fe92963ad09e829c07e47d9420da353def267921c20160f20064"||
+           Hash(license)!="230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809")
+            throw new IOException("XeSS 增强组件版本不同或文件不完整。请备份并移出该目录再升级。"+folder);
+    }
+    static void StageXe(string stage){
+        string dir=Join(stage,XeFolder);
+        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("dlssg-to-xefg-37.zip"))
+        using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
+            foreach(var name in new[]{"LICENSE",XeBinary}){
+                var entry=zip.GetEntry(("custom/dlssg-to-xefg/"+name).Replace('\\','/'));
+                if(entry==null)throw new IOException("XeSS 增强包缺少 "+name);
+                Write(dir,name,entry.Open());
+            }
+        }
+        VerifyXe(dir);
+        Console.WriteLine("已校验内置 XeSS 增强组件 dlssg-to-xefg Build 37。");
+    }
     static bool RecordedBackend(string root,string hash){
         string path=Join(root,Receipt);CheckLinks(path);
         return File.Exists(path)&&new FileInfo(path).Length==64&&File.ReadAllText(path)==hash;
@@ -120,7 +145,10 @@ partial class Setup {
             throw new IOException("已安装更高版本，取消降级。");
         CheckProxies(root,rs);
         var legacy=new LegacyPlan(root,false);
-        if(release==null&&!rs.Changes&&Core.Select((rel,i)=>{
+        string xe=Join(root,XeFolder);CheckLinks(xe);
+        bool installXe=!Exists(xe);
+        if(!installXe)VerifyXe(xe);
+        if(!installXe&&release==null&&!rs.Changes&&Core.Select((rel,i)=>{
             if(!File.Exists(Join(root,rel)))return false;
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(Resources[i]))
             using(var sha=System.Security.Cryptography.SHA256.Create())
@@ -133,9 +161,11 @@ partial class Setup {
         var backup=Join(root,"PluginBackups/FrameWeave/Updates/"+Guid.NewGuid().ToString("N"));
         CheckLinks(backup);
         var stage=Join(backup,"new");
-        Preflight(root,Core.Concat(new[]{Receipt}).Concat(legacy.Changes).Concat(rs.Changes?new[]{RsIni,RsDll,"dxgi.dll","d3d11.dll"}:new string[0]),
-            legacy.Bytes+rs.CopySize+(release==null?48L<<20:4*release.Package().size),release==null?0:release.Package().size);
+        var changes=Core.Concat(new[]{Receipt}).Concat(legacy.Changes).Concat(rs.Changes?new[]{RsIni,RsDll,"dxgi.dll","d3d11.dll"}:new string[0]);
+        if(installXe)changes=changes.Concat(new[]{XeFolder});
+        Preflight(root,changes,legacy.Bytes+rs.CopySize+(installXe?20L<<20:0)+(release==null?48L<<20:4*release.Package().size),release==null?0:release.Package().size);
         StageUpdate(release,stage);
+        if(installXe)StageXe(stage);
         legacy.StageFiles(stage);
         rs.Prepare(root,stage,true);
         CheckGame(root);
@@ -145,6 +175,8 @@ partial class Setup {
                 Transfer(root,backup,rel,undo);
                 Transfer(stage,root,rel,undo);
             }
+            if(installXe)undo.Rename(Join(stage,XeFolder),xe);
+            VerifyXe(xe);
             rs.Verify();
             legacy.Place(root,stage,backup,undo);
             UpgradeRs(rs,root,stage,backup,undo);
