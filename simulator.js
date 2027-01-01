@@ -11,9 +11,10 @@
     ['新版 NR',3,'选择推荐预设，拖动滑块微调。打开窄侧栏，按住「看原图」对比示例图。'],
     ['旧版 NR',3,'试试标准、自然和电影三种风格，或单独调节人物分区。游戏中需要自行导入旧版组件。'],
     ['性能监控',6,'这里显示游戏的基础帧率，回到控制中心可看插帧后的输出。演示按 60 基础 FPS 举例。'],
-    ['窄侧栏',3,'拖动滑杆，按住「看原图」比较变化。样图只演示整体混合和色调，不模拟模型推理和局部分区。']
+    ['窄侧栏',3,'拖动滑杆，按住「看原图」比较变化。样图只演示整体混合和色调，不模拟模型推理和局部分区。'],
+    ['VR 设置',7,'打开「旧版 NR · VR」，再切到旧版 NR 的「性能与模型」。两处开关联动，桌面 NR 保持原状态。']
   ]
-  const notes = {4:'关闭超分后，也可以让 RCAS 单独运行。原生细节模式会暂停锐化。',5:'试试桌面窗口的呈现模式。网页不会改变你的窗口状态。',7:'模拟切换桌面输出相机或关闭界面动效。按 F10 可收起和恢复面板。'}
+  const notes = {4:'关闭超分后，也可以让 RCAS 单独运行。原生细节模式会暂停锐化。',5:'试试桌面窗口的呈现模式。网页不会改变你的窗口状态。',7:'VR 开关会独立保存。需要 DX11、RTX 30 / 40 / 50 和本地导入的旧版组件。桌面超分、插帧和锐化在 VR 中暂停。'}
   const icons = {
     0:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     1:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6M8 16l9-9m-6 0h6v6',
@@ -53,7 +54,7 @@
     scale:50,passes:'1 次',nrModel:'INT8 原版',transfer:'残差匹配',
     oldStyle:'标准',oldOrder:'超分前',oldBlend:100,oldTone:100,oldStructure:100,oldPasses:'1 次',mask:false,soft:12,
     rcas:false,sharp:30,standalone:false,jitter:true,exposure:true,
-    flip:'自动',fit:true,detect:true,release:true,resume:true,motion:true,camera:'自动跟随'
+    flip:'自动',fit:true,detect:true,release:true,resume:true,motion:true,legacyVr:false,camera:'自动跟随'
   }
   regions.forEach((_,i)=>Object.assign(defaults,{['mix'+i]:100,['tone'+i]:100,['detail'+i]:100}))
   // Separate the editing buffer, the saved configuration and the route loaded on startup.
@@ -179,6 +180,9 @@
     img.lastElementChild.textContent=!d.nr||comparing?'原图':'样图模拟'
   }
   const original=()=>action('original',svg('eye')+'按住看原图','hold')
+  function vrRow(){
+    return row('旧版 NR · VR（实验）',toggle('legacyVr','旧版 NR · VR'),d.legacyVr?'已保存，下次进入 VR 时启用。Ctrl + F9 切换。':'独立于桌面 NR，进入 VR 后按 Ctrl + F9 切换。','实时保存')
+  }
   function nrPanel(){
     const tabs=old()?['风格调节','人物分区','性能与模型']:['风格调节','皮肤与环境','光影与色彩','性能与模型','我的预设','画面对比']
     const active=tabs[tab]||tabs[0]
@@ -199,7 +203,7 @@
     }else if(active==='性能与模型'){
       controls=(!old()?row('模型',select('nrModel','模型',['INT8 原版','双次合一','INT8 变体','双次合一 B'])):'')+
         row('处理顺序',order())+row('处理次数',strip(old()?'oldPasses':'passes','处理次数',['1 次','2 次','3 次']))+
-        (!old()?range('scale','计算比例',200,25)+row('重建方法',select('transfer','重建方法',['经典','残差匹配','光照与颜色','边缘感知'])):'')
+        (!old()?range('scale','计算比例',200,25)+row('重建方法',select('transfer','重建方法',['经典','残差匹配','光照与颜色','边缘感知'])):vrRow())
     }else if(active==='我的预设'){
       controls=`<div class="slots">${Array.from({length:6},(_,i)=>`<div>预设 ${i+1} · ${slots[i]?.style||'空'} ${action('save'+i,slots[i]?'覆盖':'保存')}${slots[i]?action('load'+i,'读取'):''}</div>`).join('')}</div>`
     }else controls=preview()
@@ -223,7 +227,7 @@
     if(page===5)return box(row('独立翻转优化',strip('flip','独立翻转优化',['关闭','自动','强制置顶']))+
       [['fit','无边框全屏适配'],['detect','浮层冲突检测'],['release','失焦时取消置顶'],['resume','回到前台重新优化']].map(([k,t])=>row(t,toggle(k,t))).join(''))+tip(notes[5])
     return box(row('桌面输出相机',strip('camera','桌面输出相机',['自动跟随','手动选择']),!d.sr&&!d.fg&&!d.nr&&!(d.standalone&&d.rcas)?'原生直出 · 未采集画面':'桌面模式 · 3840 × 2160')+
-      row('界面动效',toggle('motion','界面动效'))+row('打开面板','F10','在演示区按 F10 可切换面板。')+row('演示设置',action('reset','重置演示'),'恢复本页初始值并清空示例预设。'))+tip('网页不会读取电脑配置，也不会修改游戏文件。')
+      row('界面动效',toggle('motion','界面动效'))+row('打开面板','F10','在演示区按 F10 可切换面板。')+vrRow()+row('演示设置',action('reset','重置演示'),'恢复本页初始值并清空示例预设。'))+tip('网页不会读取电脑配置，也不会修改游戏文件。')
   }
   const help=[
     '点功能名称进入详细设置。用右侧开关启用，底部可撤销或应用。网页模拟重启只会重新加载本页设置。',
@@ -253,7 +257,7 @@
     return `<div class="shade"><section role="dialog" aria-modal="true" aria-label="操作提示"><h3>${info?'操作说明':restart?'模拟重启 VaM':'设置状态'}</h3><div>${text}</div><div class="end">${action('dismiss',restart?'稍后':'知道了')}${restart?action('reboot','模拟重启','apply'):''}</div></section></div>`
   }
   function sidebar(){
-    return `<aside class="rail"><div class="wordmark"><i></i><div>FrameWeave<small>v0.3.2</small></div></div>
+    return `<aside class="rail"><div class="wordmark"><i></i><div>FrameWeave<small>v0.3.3</small></div></div>
     <div class="navItems">${pages.map((t,i)=>(i===1?'<small>图像与渲染</small>':i===5?'<small>性能与系统</small>':'')+action('page'+i,svg(i)+t,i===page?'current':'')).join('')}</div>
     <div class="hardware"><b>${svg('chip')} RTX 4070 SUPER</b><small>3840 × 2160　·　4K</small>${action('page7','DX11 · '+(running.fg||d.nr?'桥接至 DX12':'原生')+svg('right'))}</div></aside>`
   }
@@ -331,9 +335,10 @@
       if(fg(d)!=='XeSS')d.xe='原版'
       if(fg(d)==='FSR'||(!enhanced(d)&&!['2×','3×','4×'].includes(d.rate)))d.rate='2×'
     }
-    if(['pace','target','custom'].includes(k))running[k]=saved[k]=d[k]
+    if(['pace','target','custom','legacyVr'].includes(k))running[k]=saved[k]=d[k]
     if(k==='pace'||k==='target'||k==='custom')message=changed().length?'限帧已保存 · 另有待应用设置':'限帧已实时保存'
-    if(page===3 && !['nr','tab','mask'].includes(k))d.nr=true
+    if(k==='legacyVr')message=changed().length?'VR 已保存 · 另有待应用设置':'VR 开关已单独保存'
+    if(page===3 && !['nr','tab','mask','legacyVr'].includes(k))d.nr=true
     draw(k==='tab'||k==='adapter')
     if(v===true)root.querySelector(`[data-toggle="${k}"]`)?.classList.add('touched')
   }
@@ -468,9 +473,16 @@
   })
   window.addEventListener('keyup',()=>originalState(false))
   document.addEventListener('keydown',e=>{
-    if($('photoDialog').open||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return
+    if($('photoDialog').open||e.repeat||e.altKey||e.metaKey||e.shiftKey)return
     const rect=$('gallery').getBoundingClientRect()
     if(!dialog.open&&(rect.top>=innerHeight||rect.bottom<=0))return
+    if(e.ctrlKey){
+      if(e.key==='F9'&&!closed&&!popup&&root.querySelector('[data-toggle="legacyVr"]')&&!e.target.matches('input,select,textarea,[contenteditable]')){
+        e.preventDefault()
+        change('legacyVr',!d.legacyVr)
+      }
+      return
+    }
     if(e.key==='F10'){e.preventDefault();popup='';run(closed?'open':'close')}
     if(e.key==='Escape'&&popup){e.preventDefault();run('dismiss')}
     else if(e.key==='Escape'&&!dialog.open&&root.contains(e.target))run(slim?'wide':'close')
