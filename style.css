@@ -53,8 +53,8 @@ em{font-style:normal;color:var(--ice)}
 #heroShot img{display:block;width:100%;height:auto;border-radius:inherit}
 #heroShot:before{content:'';position:absolute;top:-2px;left:9%;height:2px;width:62%;background:linear-gradient(90deg,transparent,#ccfdff,transparent);filter:drop-shadow(0 0 5px #93e8ff)}
 #heroShot:hover{transform:translateY(-5px)}
-#heroShot svg,.stage svg{position:absolute;bottom:10px;right:10px;background:#08121fe8;border-radius:6px;padding:7px;width:34px;height:34px;box-shadow:0 0 0 1px #fff3;opacity:0;transition:opacity .2s}
-#heroShot:is(:hover,:focus-visible) svg,.stage button:is(:hover,:focus-visible) svg{opacity:1}
+#heroShot svg{position:absolute;bottom:10px;right:10px;background:#08121fe8;border-radius:6px;padding:7px;width:34px;height:34px;box-shadow:0 0 0 1px #fff3;opacity:0;transition:opacity .2s}
+#heroShot:is(:hover,:focus-visible) svg{opacity:1}
 .features{border-block:1px solid var(--rule);background:linear-gradient(100deg,#0a1422,#0e1e32 63%,#0a1422)}
 .features .wrap{display:grid;grid-template-columns:repeat(3,1fr);padding-block:clamp(28px,2.5vw,40px)}
 .features a{gap:20px;padding:0 10%;border-left:1px solid var(--rule)}
@@ -116,15 +116,11 @@ kbd{font:600 .72em/1 "Segoe UI",sans-serif;color:#b4eaff;border:1px solid #6699b
 #choices button:before{content:"0" counter(panel);margin-right:19px;font:13px var(--mono);opacity:.75}
 #choices button[aria-pressed=true]:after{content:"→";float:right}
 #description{margin-top:22px;min-height:5.7em}
-.stage button{display:flex;width:100%;justify-content:center;aspect-ratio:1.5;position:relative;border-radius:14px;overflow:hidden;background:#070b12;cursor:zoom-in;box-shadow:0 0 0 1px #b2e4ff4d,0 20px 65px #0007}
-.stage img{width:100%;object-fit:contain;min-height:0}
-.stage .narrow{background:#050a12 url('assets/silver-1.webp') left center/auto 100% no-repeat;justify-content:end}
-.narrow img{width:auto;height:100%;box-shadow:-10px 0 24px #0008}
 dialog{background:#070c14;padding:0;border:0;max-width:96vw;max-height:96dvh;border-radius:12px}
 dialog::backdrop{background:#02050bec;backdrop-filter:blur(6px)}
-dialog img{display:block;max-width:96vw;max-height:calc(94dvh - 44px);object-fit:contain}
-dialog p{text-align:center;font-size:13px;padding:8px 0}
-dialog button{position:fixed;top:16px;right:16px;border-radius:50%;background:#162231;width:44px;height:44px;font-size:27px;border:1px solid var(--rule)}
+#photoDialog img{display:block;max-width:96vw;max-height:calc(94dvh - 44px);object-fit:contain}
+#photoDialog p{text-align:center;font-size:13px;padding:8px 0}
+#photoDialog button{position:fixed;top:16px;right:16px;border-radius:50%;background:#162231;width:44px;height:44px;font-size:27px;border:1px solid var(--rule)}
 html:has(dialog[open]){overflow:hidden}
 .setup{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin-block:44px;counter-reset:step}
 .setup>div{border-top:1px solid #353840;padding-top:21px;counter-increment:step}
@@ -184,6 +180,6 @@ footer{border-top:1px solid var(--rule);background:#07101b}footer .row{gap:24px;
  .copy br{display:none}.copy h2{font-size:clamp(17px,5.4vw,30px)}.copy p{margin-top:12px;max-width:none}.demoMedia{margin-top:22px}.demoMedia .note{position:static}
  .choices button,#choices button{font-size:14px;padding:7px 10px}.choices{gap:6px}#description,.setup p,details p{font-size:15px}.note{font-size:13px}.viewer span{top:10px;left:10px;font-size:11px}#rightLabel{right:10px}.setup{display:block;margin:24px 0}.setup>div{padding-top:15px;margin-top:20px}.setup p{margin-top:6px}.cta{gap:16px;justify-content:space-around}.cta .prime{width:100%}.faq summary{font-size:16px}.faq .link{margin-top:12px}footer .row{gap:16px}footer p{width:100%;order:2;font-size:13px}footer .brand{width:100%}footer a:last-child{margin-left:auto}.brand{font-size:19px;gap:6px}.brand img{width:30px}.git{font-size:13px;padding:5px 8px;gap:6px}.git svg{width:17px}#menu{margin-left:4px;width:33px}
 }
-@media(hover:none){.stage svg,#heroShot svg{opacity:1;width:26px;height:26px;padding:5px;top:52%;bottom:auto;right:4px}}
+@media(hover:none){#heroShot svg{opacity:1;width:26px;height:26px;padding:5px;top:52%;bottom:auto;right:4px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 @property --split{syntax:'<percentage>';inherits:true;initial-value:50%}

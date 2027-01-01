@@ -11,41 +11,13 @@ const reduced=matchMedia('(prefers-reduced-motion:reduce)')
 function reveal(el){
   if(!reduced.matches) el.animate([{opacity:.15,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:380,easing:'ease-out'})
 }
-const panels = [
- ['控制中心','超分、插帧、神经渲染可以独立开关。启动时已开启插帧，控制中心会显示包含生成帧的输出帧率。'],
- ['超分辨率','单独选择 DLSS、FSR 或 XeSS。DLSS 可指定 K、L、M 模型，或按画质档位自动选择。'],
- ['帧生成','先打开总开关，再选择倍率。DLSS-G 支持 A 标准、B 画质优先、C 性能优先。更换预设后需要重启。'],
- ['新版 NR','从写实、动漫、电影或仿旧版开始，分别调节肤色与环境。可以保存六组风格预设。'],
- ['旧版 NR','导入匹配的本地组件后，可调画面混合和六个区域的强度。新旧两套参数分开保存。'],
- ['性能监控','这里显示 Unity 基础帧率和帧时间。等场景载完，保持窗口在前台，点「实测 30 秒」核对插帧倍率。'],
- ['窄侧栏','把面板收在一侧，边调参数边对照原图。图中将旧版 NR 的实机侧栏叠在场景图上，演示布局。']
-]
-const shot = $('#shot')
-function selectPanel(index){
-  const [name,desc]=panels[index]
-  shot.src='assets/panel-'+(index+1)+'.webp'
-  shot.alt=name
-  $('#expand').classList.toggle('narrow',index===6)
-  reveal(shot)
-  $('#description').textContent=desc
-  Array.from($('#choices').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)))
-}
-panels.forEach(([name],i)=>{
-  const button=document.createElement('button')
-  button.textContent=name
-  button.onclick=()=>selectPanel(i)
-  $('#choices').append(button)
-})
-selectPanel(0)
-document.querySelectorAll('[data-panel]').forEach(link=>link.onclick=()=>selectPanel(Number(link.dataset.panel)-1))
-const modal=$('dialog')
-function zoom(img){
-  $('dialog img').src=img.src
-  $('dialog img').alt=img.alt
+const modal=$('#photoDialog')
+$('#heroShot').onclick=()=>{
+  const img=$('#heroShot img')
+  modal.querySelector('img').src=img.src
+  modal.querySelector('img').alt=img.alt
   modal.showModal()
 }
-$('#expand').onclick=()=>zoom(shot)
-$('#heroShot').onclick=()=>zoom($('#heroShot img'))
 modal.onclick=()=>modal.close()
 
 const modes=[...$('#modes').children]
@@ -154,7 +126,7 @@ function update(){
   show(index)
   pin.style.setProperty('--progress',progress)
   if(index===1 && !manualMultiplier){
-    const n=progress<.49?2:progress<.58?3:4
+    const n=2+Math.min(4,Math.floor((progress*3-1)*5))
     if(n!==multiplier)renderFrames(n)
   }
   if(touched || index===1)return
