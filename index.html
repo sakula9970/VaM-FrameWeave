@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#050a13">
 <title>FrameWeave · VaM 超分辨率、帧生成与神经渲染</title>
-<meta name="description" content="VaM 1.22 开源图形插件。支持 DLSS、FSR、XeSS 独立插帧与超分辨率。v0.3.3 新增旧版 NR 双眼模式和可选 OpenXR 启动器，VR 功能处于实验阶段。">
+<meta name="description" content="FrameWeave 是 VaM 1.22 的开源图形插件。独立使用 DLSS、FSR 或 XeSS 超分与帧生成，调节 RCAS 锐化和人物光影。在线试用控制中心，查看更新日志、安装教程和实验性 VR 双眼模式。">
 <link rel="canonical" href="https://sakula9970.github.io/VaM-FrameWeave/">
 <meta property="og:title" content="FrameWeave · VaM 图形插件">
-<meta property="og:image" content="https://sakula9970.github.io/VaM-FrameWeave/assets/cover.jpg?v=fca3e0026ac4">
-<meta property="og:description" content="保留原生细节，单独开启插帧。查看实机对比与中文安装指南。">
+<meta property="og:image" content="https://sakula9970.github.io/VaM-FrameWeave/assets/cover.jpg?v=e52ad3bd55cd">
+<meta property="og:description" content="原生分辨率下独立插帧，分区调节人物光影。试用控制中心，查看实机对比、版本更新和中文安装指南。">
 <link rel="icon" href="mark.svg?v=ec120a6672ac" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=55ace771f546">
+<link rel="stylesheet" href="style.css?v=550f117c784a">
 <link rel="stylesheet" href="simulator.css?v=b4dc2faf3d1b">
 <script src="simulator.js?v=091383e4359d" defer></script>
 <script src="app.js?v=9fd186ee47e2" defer></script>
@@ -27,7 +27,7 @@
 </defs></svg>
 <header id="top"><div class="wrap row">
 <a class="brand" href="#top"><img src="mark.svg?v=ec120a6672ac" width="37" height="32" alt="">FrameWeave</a>
-<nav id="nav" aria-label="主导航"><a href="#compare">功能演示</a><a href="#gallery">交互体验</a><a href="#guide">安装指南</a><a href="#faq">常见问题</a></nav>
+<nav id="nav" aria-label="主导航"><a href="#compare">功能演示</a><a href="#gallery">交互体验</a><a href="#guide">安装指南</a><a href="#changelog">更新日志</a><a href="#faq">常见问题</a></nav>
 <a class="git" href="https://github.com/sakula9970/VaM-FrameWeave"><svg><use href="#github"/></svg>GitHub<svg><use href="#out"/></svg></a>
 <button id="menu" aria-controls="nav" aria-expanded="false" aria-label="导航菜单"><span></span><span></span></button>
 </div></header>
@@ -36,15 +36,15 @@
 <picture class="scenery"><source media="(max-width:760px)" srcset="assets/portrait-sm.webp?v=5d6cf3e14747"><img src="assets/portrait.webp?v=f2105e112181" fetchpriority="high" alt=""></picture>
 <div class="wrap">
 <div class="lead">
-<a class="version" href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.3-preview"><i></i>v0.3.3 预览版 <span></span> VaM 1.22 <svg><use href="#out"/></svg></a>
+<a class="version" href="#changelog"><i></i>v0.3.3 预览版 <span></span> VaM 1.22 <span></span> 更新日志 <svg><use href="#arr"/></svg></a>
 <h1 id="title">FrameWeave</h1>
 <h2>原生分辨率，<em>也能独立插帧。</em></h2>
-<p>为 VaM 打造的开源图形插件。按 F10 打开控制中心，<br>分别调节超分辨率、帧生成和神经渲染。</p>
+<p>超分和帧生成可分别选择 DLSS、FSR 或 XeSS。<br>按 F10 打开控制中心，调节 RCAS 锐化和人物光影。</p>
 <div class="actions"><a class="prime" href="https://pan.baidu.com/s/5wH6VphS2b7bYcZUt_OvzZg" target="_blank" rel="noopener noreferrer"><svg><use href="#down"/></svg>百度网盘下载</a><a class="secondary" href="#compare"><svg><use href="#play"/></svg>功能演示</a></div>
 <div class="sys">Windows 10 / 11 x64 <b></b> DX11 <b></b> BepInEx 5</div>
-<a class="release-jump" href="#vr">新版实验功能 · 旧版 NR 双眼模式与 OpenXR <svg><use href="#arr"/></svg></a>
+<a class="release-jump" href="#vr">VR 实验功能 · 双眼渲染与 OpenXR 设置 <svg><use href="#arr"/></svg></a>
 </div>
-<div class="product" style="min-width:0"><button id="heroShot" style="max-width:100%" aria-label="放大控制中心实机截图"><img src="assets/panel-1.webp" width="1620" height="1080" style="max-width:100%;height:auto" fetchpriority="high" alt="FrameWeave 实机控制中心，图中读数仅作展示"><svg><use href="#zoom"/></svg></button></div>
+<div class="product" style="min-width:0"><button id="heroShot" style="max-width:100%" aria-label="放大控制中心实机截图"><img src="assets/panel-1.webp?v=c4ee0669d341" width="1350" height="900" style="max-width:100%;height:auto" fetchpriority="high" alt="FrameWeave v0.3.3 实机控制中心，DLSS 性能档与 3× 插帧已开启，读数仅作展示"><svg><use href="#zoom"/></svg></button></div>
 </div>
 </section>
 <section class="features" id="features" aria-label="核心功能"><div class="wrap">
@@ -66,18 +66,18 @@
 <div class="copy" aria-live="polite">
 <article>
 <h2>放大看，<br><em>发丝有多清晰？</em></h2>
-<p>DLSS、FSR 和 XeSS 可单独选择。这里固定 DLSS 性能档，拖动分割线，观察 RCAS 锐化前后的发丝与眼睫。</p>
+<p>拖动分割线，比较同一 DLSS 性能档下，开启 RCAS 前后的发丝和睫毛。想保留游戏原有的 MSAA，可以选「原生细节」，这时会暂停抖动和锐化。</p>
 <a class="link" href="#gallery" data-panel="2">试用超分设置 <svg><use href="#arr"/></svg></a>
 </article>
 <article hidden>
 <h2>保留原生分辨率，<br><em>单独开启帧生成。</em></h2>
-<p>关闭超分也能开启帧生成。切换倍率，看看两个渲染帧之间多了几帧。5× 和 6× 需要 XeSS 增强版，实际倍率取决于显卡、驱动与运行库。</p>
+<p>选一个倍率，看看两帧之间插入了几帧。FSR 固定 2×，DLSS-G 最高 4×。实验性 XeSS 增强支持固定 2×–6×，也能按基础帧率在 2×–4× 之间自动切换。</p>
 <div class="choices" id="mult" role="group" aria-label="演示倍率"><button aria-pressed="true">2×</button><button aria-pressed="false">3×</button><button aria-pressed="false">4×</button><button aria-pressed="false">5×</button><button aria-pressed="false">6×</button></div>
 <a class="link" href="#gallery" data-panel="3">试用帧生成设置 <svg><use href="#arr"/></svg></a>
 </article>
 <article hidden>
 <h2>同一束光，<br><em>不同的质感。</em></h2>
-<p>神经渲染可以分开调整人物和环境。切换两组实机对比，拖动分割线，看看肤色、眼周阴影和衣料明暗的变化。</p>
+<p>拖动分割线，观察肤色、眼周阴影和衣料明暗。新版 NR 可保存和分享 6 组自定义预设。旧版 NR 保留标准、自然、电影三种风格，支持六区调节。</p>
 <div class="choices" id="styles" role="group" aria-label="光影场景"><button aria-pressed="true">电影光影</button><button aria-pressed="false">自然肤色</button></div>
 <a class="link" href="#gallery" data-panel="4">试用 NR 设置 <svg><use href="#arr"/></svg></a>
 </article>
@@ -117,27 +117,27 @@
     </div>
     <div id="simHost">
       <div id="sim" role="region" aria-label="FrameWeave 控制中心模拟器">
-        <noscript>启用 JavaScript 后即可操作面板。<img alt="控制中心实机截图" src="assets/panel-1.webp"></noscript>
+        <noscript>启用 JavaScript 后即可操作面板。<img alt="控制中心实机截图" src="assets/panel-1.webp?v=c4ee0669d341" style="max-width:100%;height:auto"></noscript>
       </div>
-      <p class="sim-note">v0.3.3 网页模拟 · 读数仅作示意，设置只在本页生效</p>
+      <p class="sim-note">v0.3.3 网页模拟 · 可试用开关、倍率和预设。帧率为示例值，操作只在本页生效。</p>
     </div>
   </div>
 </div></section>
 <dialog id="simDialog" aria-label="放大体验控制中心"><p class="sim-note">网页模拟 · 性能读数仅作示意，设置只在本页生效</p></dialog>
 <section class="wrap block" id="guide"><div class="kicker">安装指南 <small>INSTALLATION</small></div><h2>桌面 DX11 安装指南</h2>
 <div class="setup">
-<div><h3>准备游戏环境</h3><p>使用 Windows 10 / 11 x64、VaM 1.22、BepInEx 5 x64 和 .NET Framework 4.8。先启动一次桌面版，再退出并备份插件、配置及图形 DLL。</p></div>
-<div><h3>运行 Setup.exe</h3><p>解压到游戏目录外。离线新装把依赖包的 Cache 放在 Setup.exe 旁，选 6。已安装的用户直接运行新版安装器选 6 升级，保留原配置。</p></div>
-<div><h3>开启第一项效果</h3><p>进游戏按 F10。想保留原生分辨率，可关闭超分，只开 2× 插帧。若启动时未开帧生成，点「应用并保存」后重启 VaM。</p></div>
+<div><h3>准备游戏环境</h3><p>准备 VaM 1.22、BepInEx 5 x64 和 .NET Framework 4.8。先运行一次桌面版，退出后备份插件、配置和图形 DLL。把安装包解压到游戏目录外。</p></div>
+<div><h3>安装或升级</h3><p>打开新版 Setup.exe。联网新装时，RTX 选 1，通用版选 2。离线安装或保留配置升级选 6。选中游戏目录里的 VaM.exe，核对路径后输入 Y。</p></div>
+<div><h3>从 2× 插帧开始</h3><p>首次安装时所有效果默认关闭。按 F10 打开帧生成，选 2×，保持超分关闭。点「应用并保存」并重启 VaM，再到控制中心查看输出帧率。</p></div>
 </div>
 <div class="cta"><a class="prime" href="https://pan.baidu.com/s/5wH6VphS2b7bYcZUt_OvzZg" target="_blank" rel="noopener noreferrer"><svg><use href="#down"/></svg>百度网盘下载</a><a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-Win64.zip">GitHub 安装包 v0.3.3 <svg><use href="#down"/></svg></a><a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-Guide-zh-CN.html">完整中文教程 <svg><use href="#out"/></svg></a><a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/releases/download/v0.3.3-preview/FrameWeave-0.3.3-preview-Win64.zip.sha256">SHA-256 校验 <svg><use href="#out"/></svg></a></div>
-<p class="note">Windows x64 · 离线新装请同时下载 v0.2.5 依赖包，升级只需新版安装器。校验链接对应公开版 Win64 安装包。</p>
+<p class="note">首次离线安装请把 v0.2.5 依赖包中的 Cache 文件夹放在 Setup.exe 旁。已有完整安装可沿用依赖。上方校验值对应 GitHub 公开版安装包。</p>
 <section id="vr" aria-labelledby="vr-title">
 <div class="kicker">VR 与 OpenXR <small>V0.3.3</small></div>
 <h3 id="vr-title">在头显里使用旧版 NR <small>实验</small></h3>
 <div class="vr-grid">
 <div><h4>双眼独立处理</h4>
-<p>用安装器选 10 导入自己的 VamDlssNr 1.0.3 组件。按 <strong>F10 → 系统设置 → 界面</strong>，打开「旧版 NR · VR」。建议先用标准风格、处理 1 次。进入 VR 后按 <strong>Ctrl + F9</strong> 切换，查看左右眼计数是否都在增加。</p></div>
+<p>旧版 NR 需要 VamDlssNr 1.0.3 组件。缺少时用安装器选 10 导入自己的文件。在桌面按 <strong>F10 → 系统设置 → 界面</strong>，打开「旧版 NR · VR」。进入 VR 后按 <strong>Ctrl + F9</strong> 对照原图，开启时左右眼计数应持续增加。</p></div>
 <div><h4>按需选装 OpenXR</h4>
 <p>用原来的 OpenVR 入口可以跳过这一步。需要转接时，先启用 64 位 OpenXR 运行时。把选装包中「复制到VaM目录」里的两个项目放到 VaM.exe 旁，用 <strong>VaM (FrameWeave OpenXR).exe</strong> 启动。原入口和系统设置保持不变。</p></div>
 </div>
@@ -150,16 +150,87 @@
 <p class="note">旧版 NR 需要 DX11、RTX 30 / 40 / 50 和单通道双宽画面。已通过模拟 OpenVR 与 OpenXR 验证，实体头显、手柄操作和延迟待测。</p>
 </section>
 </section>
+<section id="changelog" aria-labelledby="log-title">
+<div class="wrap block">
+  <div class="kicker">版本记录 <small>CHANGELOG</small></div>
+  <div class="log-heading">
+    <h2 id="log-title">更新日志</h2>
+    <a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/releases">GitHub 发布页 <svg><use href="#out"/></svg></a>
+  </div>
+  <div class="log-layout">
+    <article class="current-release">
+      <div class="log-meta"><b>v0.3.3</b><span>最新预览版</span><time datetime="2027-01-01">2027.01.01</time></div>
+      <h3>旧版 NR 双眼模式 <em>· 实验</em></h3>
+      <p>左右眼独立渲染，沿用标准、自然、电影风格和人物分区。VR 开关独立保存，按 Ctrl + F9 随时对照原图。</p>
+      <p>新增可选的 OpenXR 启动器。只玩桌面版或沿用 OpenVR 的用户无需安装。已通过模拟运行时验证，实体头显待测。</p>
+      <div class="log-links">
+        <a class="link" href="#vr">查看 VR 设置 <svg><use href="#arr"/></svg></a>
+        <a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.3-preview" aria-label="查看 v0.3.3 完整发布说明">完整说明 <svg><use href="#out"/></svg></a>
+      </div>
+    </article>
+    <div class="log-list">
+    <details>
+      <summary><b>v0.3.2</b><span>XeSS 增强与动态限帧</span><time datetime="2027-01-01">2027.01.01</time></summary>
+      <p>XeSS 增强可选固定 2×–6× 或自动 2×–4×。固定倍率下可按目标输出帧率限制基础帧。所有效果关闭时跳过画面采集，暂停 DLSS-G 或 XeSS 增强后回收闲置纹理。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.2-preview" aria-label="查看 v0.3.2 完整发布说明">完整说明</a></p>
+    </details>
+    <details>
+      <summary><b>v0.3.1</b><span>本地导入旧版 NR</span><time datetime="2026-12-31">2026.12.31</time></summary>
+      <p>安装器新增选项 10，离线核对并导入已有的 VamDlssNr 1.0.3 组件。已能使用旧版 NR 的用户无需重复导入。公开包不含付费文件。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.1-preview" aria-label="查看 v0.3.1 完整发布说明">完整说明</a></p>
+    </details>
+    <details>
+      <summary><b>v0.3.0</b><span>控制中心与旧版 NR</span><time datetime="2026-12-31">2026.12.31</time></summary>
+      <p>F10 面板支持缩放、记忆页面和窄侧栏。控制中心显示含生成帧的输出帧率、基础帧 1% Low 和整卡显存占用。旧版 NR 可切换三种风格和超分前后处理顺序。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.0-preview" aria-label="查看 v0.3.0 完整发布说明">完整说明</a></p>
+    </details>
+    <details class="log-archive">
+      <summary><b>v0.2.x</b><span>更早版本</span><small>7 个版本</small></summary>
+      <details>
+        <summary><b>v0.2.9</b><span>DX11 插帧优化与性能监控</span><time datetime="2026-12-27">2026.12.27</time></summary>
+        <p>减少原生插帧的纹理复制，改进 B 预设的界面图层。新增 GPU 分段计时、PresentMon 采样和安装器自检。新版 NVIDIA NR 可实时切换模型、计算比例和处理次数。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.9-preview" aria-label="查看 v0.2.9 完整发布说明">完整说明</a></p>
+      </details>
+      <details>
+        <summary><b>v0.2.8</b><span>运镜跟随与 NR 预设分享</span><time datetime="2026-12-22">2026.12.22</time></summary>
+        <p>跟随桌面输出相机，改善切换镜头时的插帧中断。新增同帧对比、6 个预设槽和 TXT 导入导出。支持自定义快捷键，改进安装中断后的恢复流程。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.8-preview" aria-label="查看 v0.2.8 完整发布说明">完整说明</a></p>
+      </details>
+      <details>
+        <summary><b>v0.2.7</b><span>ReShade 检测与恢复</span><time datetime="2026-12-19">2026.12.19</time></summary>
+        <p>安装器可只读检测 ReShade。确认来源后，可通过 OptiScaler 保留现有版本，也能停用或恢复原来的加载方式。第三方扩展仍需单独验证。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.7-preview" aria-label="查看 v0.2.7 完整发布说明">完整说明</a></p>
+      </details>
+      <details>
+        <summary><b>v0.2.6</b><span>超分、插帧和 NR 独立开关</span><time datetime="2026-12-19">2026.12.19</time></summary>
+        <p>桌面 DX11 可在原生分辨率下单独插帧。新增 DLSS「原生细节」、实时 NR 调色和实验性界面分离，改善画面拉伸与滤镜兼容性。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.6-preview" aria-label="查看 v0.2.6 完整发布说明">完整说明</a></p>
+      </details>
+      <details>
+        <summary><b>v0.2.5</b><span>镜像下载与断点续传</span><time datetime="2026-12-18">2026.12.18</time></summary>
+        <p>安装器支持设置下载镜像或 HTTP 代理。保留 Cache 后可从同一来源续传，安装前会核对文件校验值。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.5-preview" aria-label="查看 v0.2.5 完整发布说明">完整说明</a></p>
+      </details>
+      <details>
+        <summary><b>v0.2.4</b><span>DLSS 实时切换与 FSR 4</span><time datetime="2026-12-18">2026.12.18</time></summary>
+        <p>DX11 启动时已加载 DLSS-G 的用户可暂停、恢复及切换支持的倍率。新增实验性 FSR 4、启动异常恢复和本地升级，调整 Windows 10 初始化流程。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.4-preview" aria-label="查看 v0.2.4 完整发布说明">完整说明</a></p>
+      </details>
+      <details>
+        <summary><b>v0.2.2</b><span>首个公开测试版</span><time datetime="2026-12-18">2026.12.18</time></summary>
+        <p>面向 VaM 1.22 桌面版发布中文控制面板。超分和帧生成可分别选择 DLSS、FSR 或 XeSS，支持 DLSS 模型预设、RCAS 锐化和安装备份恢复。 <a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.2.2-beta" aria-label="查看 v0.2.2 完整发布说明">完整说明</a></p>
+      </details>
+    </details>
+    </div>
+  </div>
+</div>
+</section>
 <section class="wrap block faq" id="faq"><div><div class="kicker">使用帮助 <small>SUPPORT</small></div><h2>常见问题</h2><a class="link" href="https://github.com/sakula9970/VaM-FrameWeave/issues">反馈问题 <svg><use href="#out"/></svg></a></div><div>
 <details><summary>显卡支持哪些功能？必须用 DX12 吗？</summary><p>建议使用桌面 DX11，需要时插件会自动桥接至 DX12。RTX 可试 DLSS，其他显卡可从 FSR 或 XeSS 开始。RX 6000 及以上的 FSR 4 仍属实验选项，可能回退到 FSR 3。倍率取决于显卡、驱动和运行库，RTX 40 系多帧生成依赖第三方补丁。VR 模式暂停桌面渲染。</p></details>
-<details><summary>插帧生效了，为什么游戏帧数没翻倍？</summary><p>游戏计数器通常显示基础帧率。等素材载完，在前台打开「性能监控」并开始监控。控制中心的输出帧率包含生成帧。需要核对实际显示事件和丢弃率，可点「实测 30 秒」并确认 PresentMon 的系统授权。插帧不会加快物理模拟。</p></details>
+<details><summary>旧安装器能直接在线升级吗？</summary><p>选 5 可在线更新核心文件，但不会替换 Setup.exe 或补装 XeSS 增强组件。建议退出 VaM，下载新版安装包并解压，运行其中的 Setup.exe 选 6。已有配置和通用依赖可继续使用。<a href="#guide">查看安装步骤</a></p></details>
+<details><summary>开关插帧、切倍率，什么时候要重启？</summary><p>启动 VaM 时如果帧生成是关的，开启后要点「应用并保存」并重启。桌面 DX11 启动时已加载 DLSS-G 或 XeSS，就能在前台暂停、恢复和切换支持的倍率。更换引擎、XeSS 后端或 DLSS-G 模型预设仍需重启。</p></details>
+<details><summary>插帧生效了，为什么游戏帧数没翻倍？</summary><p>游戏计数器通常显示基础帧率。控制中心的输出帧率包含生成帧，其中一部分可能被 Windows 丢弃。等场景加载完毕，保持游戏在前台，在「性能监控」中点「实测 30 秒」并允许 PresentMon 运行，就能核对实际显示事件和丢弃率。<a href="#gallery" data-panel="6">试用性能监控</a></p></details>
+<details><summary>XeSS 自动倍率和动态基础帧限制有什么区别？</summary><p>XeSS 增强的自动模式会在 2×–4× 之间调节倍率，尽量接近目标帧率。动态基础帧限制默认关闭，适用于固定倍率。例如目标 135 FPS、确认输出 3× 后，游戏基础帧上限为 45 FPS。开启垂直同步或自动倍率时暂停限帧。<a href="#gallery" data-panel="3">试用帧生成设置</a></p></details>
 <details><summary>怎么保留发丝细节？</summary><p>可以直接关掉超分，或打开「超分辨率」，把「渲染引擎」设为 DLSS，在「画质档位」下拉菜单选「原生细节」。这一档保留游戏的 MSAA，暂停抖动和 RCAS 锐化。</p></details>
-<details><summary>VR 可以同时开超分和插帧吗？</summary><p>进入 VR 后，桌面超分、帧生成和锐化暂停。旧版 NR 的双眼开关独立保存，无需打开桌面 NR。面板显示「DX11 · OpenXR」代表双眼投影提交成功，NR 是否工作请看左右眼计数。遇到黑屏或方向异常，请退出后用原入口启动。<a href="#vr">查看 VR 安装步骤</a></p></details>
+<details><summary>怎样确认插件完全跳过画面处理？</summary><p>关闭超分、帧生成和 NR，再关闭 RCAS 或「超分关闭时也锐化」。在「桌面输出相机」页看到「原生直出 · 未采集画面」即可。F10 和基础帧监控仍能使用。若要测未加载插帧时的性能，请保存关闭状态并重启 VaM。</p></details>
+<details><summary>能在头显里打开控制中心，或同时开超分和插帧吗？</summary><p>目前面板只显示在桌面，暂不支持头显内菜单和手柄操作。VR 中会暂停桌面超分、帧生成和锐化。旧版 NR 可用键盘 Ctrl + F9 单独切换。「DX11 · OpenXR」表示双眼投影提交成功，NR 是否运行还要看左右眼计数。<a href="#vr">查看 VR 安装步骤</a></p></details>
 <details><summary>新版和旧版 NR 如何选择？</summary><p>RTX 30、40、50 系可先用新版 NVIDIA NR 调节光影和肤色，试试「均衡 50%」。旧版 NR 提供六区调节。GitHub 公开包不含 VamDlssNr 付费组件。需要旧版时，安装后退出游戏，运行本版安装器选 10，导入自己已有的 VamDlssNr 1.0.3。<a href="https://github.com/sakula9970/VaM-FrameWeave/blob/v0.3.3-preview/docs/nr-guide.md">查看 NR 指南</a></p></details>
 <details><summary>可以保留原有的 ReShade 吗？</summary><p>先备份原 DLL、预设和 Add-on。安装器主菜单选 8 可只读检测。正式安装时，在 ReShade 提示中选 1 保留可信的原版本。未知代理请先取消核对。使用 ReShade 时实验性 UI 分离会回退，第三方扩展和深度滤镜需要单独验证。</p></details>
-<details><summary>下载慢、快捷键冲突或需要卸载怎么办？</summary><p>下载慢可先选 7 设置镜像或代理。离线安装请把配套运行库 ZIP 按原名放在 Setup.exe 旁的 Cache 文件夹中，选 6。默认 F10 冲突可按 Ctrl + Shift + F8 改键。卸载时退出 VaM，运行安装器选 4 恢复，请保留 PluginBackups。</p></details>
+<details><summary>连不上 GitHub，怎么安装？</summary><p>可用页面上的百度网盘下载。首次离线安装时，将依赖包的 Cache 文件夹放在 Setup.exe 旁，选 6。已有完整安装只需新版安装包。也可选 7 设置镜像或 HTTP 代理，镜像只能加速文件下载，在线检查版本仍要访问 GitHub API。</p></details>
+<details><summary>F10 冲突或需要卸载怎么办？</summary><p>按 Ctrl + Shift + F8 进入改键页。需要卸载时先退出 VaM，运行安装器选 4 恢复原文件，请保留 PluginBackups 备份。</p></details>
 </div></section>
 </main>
-<footer><div class="wrap row"><a class="brand" href="#top"><img src="mark.svg?v=ec120a6672ac" width="32" height="29" alt="">FrameWeave</a><p>基于 VamDlssNr 1.0.3 重构 · 原创代码 GPL-3.0-only</p><a href="https://github.com/sakula9970/VaM-FrameWeave/releases/tag/v0.3.3-preview">版本记录</a><a href="https://github.com/sakula9970/VaM-FrameWeave/blob/main/THIRD_PARTY.md">第三方组件</a><a href="#top" aria-label="返回顶部">↑</a></div></footer>
-<dialog id="photoDialog" aria-label="界面大图"><button aria-label="关闭大图">×</button><img alt=""><p>v0.3.1 实机界面 · 图中读数仅作展示</p></dialog>
+<footer><div class="wrap row"><a class="brand" href="#top"><img src="mark.svg?v=ec120a6672ac" width="32" height="29" alt="">FrameWeave</a><p>基于 VamDlssNr 1.0.3 重构 · 原创代码 GPL-3.0-only</p><a href="#changelog">更新日志</a><a href="https://github.com/sakula9970/VaM-FrameWeave/blob/main/THIRD_PARTY.md">第三方组件</a><a href="#top" aria-label="返回顶部">↑</a></div></footer>
+<dialog id="photoDialog" aria-label="界面大图"><button aria-label="关闭大图">×</button><img alt=""><p>v0.3.3 实机界面 · DLSS 性能档与 3× 插帧 · 读数仅供参考</p></dialog>
 </body></html>
